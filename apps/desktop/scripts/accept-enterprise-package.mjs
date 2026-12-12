@@ -14,7 +14,7 @@ const collaboration=process.env.WORKDSH_TEST_COLLABORATION_ARCHIVE
 if(!identity||!collaboration) throw new Error('Provide WORKDSH_TEST_IDENTITY_ARCHIVE and WORKDSH_TEST_COLLABORATION_ARCHIVE for explicit test installation')
 execFileSync(process.execPath,['--experimental-strip-types',new URL('./prepare-enterprise-acceptance.ts',import.meta.url).pathname,app,join(env.WORKDSH_DESKTOP_USER_DATA,'dsh-home'),identity,collaboration],{env,stdio:'pipe',timeout:240000})
 const log=createWriteStream(join(directory,'application.log'))
-const child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1'],{env,stdio:['ignore','pipe','pipe']})
+const child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{env,stdio:['ignore','pipe','pipe']})
 child.stdout.pipe(log); child.stderr.pipe(log)
 let browser
 try {

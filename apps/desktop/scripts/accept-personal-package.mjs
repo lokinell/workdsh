@@ -10,7 +10,7 @@ const report={app,directory,checks:{}}
 const env={...process.env,WORKDSH_DESKTOP_USER_DATA:join(directory,'user-data'),npm_config_registry:'https://registry.npmmirror.com'}
 for(const key of Object.keys(env)) if(/KEY|SECRET|TOKEN|PASSWORD|^DSH_|^NODE_OPTIONS$|^NODE_PATH$/.test(key)) delete env[key]
 const log=createWriteStream(join(directory,'application.log'))
-const child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1'],{env,stdio:['ignore','pipe','pipe']})
+const child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{env,stdio:['ignore','pipe','pipe']})
 child.stdout.pipe(log); child.stderr.pipe(log)
 let browser
 try {
@@ -35,7 +35,7 @@ try {
  await personal.getByText('项目',{exact:true}).first().waitFor({timeout:15000})
  report.checks.personalProjectsEntry=true
  report.checks.personalCollaborationInactive=await personal.getByText('协作',{exact:true}).count()===0
- report.checks.settingsPresent=text.includes('设置')
+ const account=personal.getByRole('button',{name:'账号菜单'}).first();if(await account.count())await account.click({noWaitAfter:true});await new Promise(r=>setTimeout(r,300));report.checks.settingsPresent=(await personal.getByText('设置',{exact:true}).count())>0;await personal.keyboard.press('Escape')
  report.checks.pluginsPresent=text.includes('插件')
  await personal.screenshot({path:join(directory,'personal.png')})
  const projectOperation=await personal.evaluate(async()=>{

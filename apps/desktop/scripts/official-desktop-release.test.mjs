@@ -37,7 +37,6 @@ test('cache reuse rejects the previous copy format and missing executable target
     const executableTarget = process.platform === 'win32' ? executable : join(runtime, 'dependencies/python/bin/python3.12')
     for (const path of [executableTarget, join(runtime, 'dependencies/node/bin/node'), join(runtime, 'dependencies/pnpm/bin/pnpm.cjs'), join(directory, 'runtime/cli/command-manager.js')]) write(path)
     if (process.platform !== 'win32') symlinkSync('python3.12', executable)
-    mkdirSync(join(directory, 'runtime/office-skills'))
     const identity = { npmDshVersion: lock.version, target, artifact: officialDesktopArtifact(target) }
     write(join(directory, 'receipt.json'), JSON.stringify(identity))
     assert.equal(isOfficialReleaseCacheValid(directory, target), false, 'old absolute-link copies must be rebuilt')

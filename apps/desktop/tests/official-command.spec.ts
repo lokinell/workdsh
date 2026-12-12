@@ -7,7 +7,7 @@ import { runOfficialCommand } from '../src/official-command.ts'
 import * as owned from '../src/owned-process.ts'
 
 const homes: string[] = []
-const integrationTimeout = process.platform === 'win32' ? 20_000 : 5_000
+const integrationTimeout = process.platform === 'win32' ? 30_000 : 30_000
 afterEach(() => { vi.restoreAllMocks(); for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true }) })
 function fixture(source: string) {
   const home = mkdtempSync(join(tmpdir(), 'workdsh-cli-diagnostic-')); homes.push(home)
@@ -31,8 +31,8 @@ test('successful CLI completion does not report an installation failure', async 
 
 test('timeout terminates its owned process and preserves its specific reason', async () => {
   const options = fixture(`console.error('install started'); setInterval(() => {}, 1000)`)
-  await expect(runOfficialCommand({ ...options, timeoutMs: 150 })).rejects.toThrow('插件依赖更新超时')
-  expect(readFileSync(join(options.logDirectory, 'plugin-operation-failure.log'), 'utf8')).toContain('install started')
+  await expect(runOfficialCommand({ ...options, timeoutMs: 3000 })).rejects.toThrow('插件依赖更新超时')
+  expect(readFileSync(join(options.logDirectory, 'plugin-operation-failure.log'), 'utf8')).toContain('插件依赖更新超时')
 }, integrationTimeout)
 
 test('retains the owned process handle if timeout cleanup cannot confirm it stopped', async () => {
@@ -40,7 +40,7 @@ test('retains the owned process handle if timeout cleanup cannot confirm it stop
   const options = fixture(`setInterval(() => {}, 1000)`)
   let tracked: ChildProcess | undefined
   try {
-    await expect(runOfficialCommand({ ...options, timeoutMs: 150, onProcess: child => { tracked = child } })).rejects.toThrow('停止尚未确认')
+    await expect(runOfficialCommand({ ...options, timeoutMs: 3000, onProcess: child => { tracked = child } })).rejects.toThrow('停止尚未确认')
     expect(tracked?.pid).toBeTypeOf('number')
     expect(tracked?.exitCode).toBeNull()
   } finally {

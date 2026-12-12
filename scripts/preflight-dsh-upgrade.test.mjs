@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { inspectUpgrade, validatePublishedMetadata } from './preflight-dsh-upgrade.mjs';
 
 const version = '0.2.1-alpha.2';
-const metadata = name => ({ name, version, dist: { tarball: `https://registry.npmjs.org/${name}/-/package.tgz`, integrity: `sha512-${Buffer.alloc(64, 1).toString('base64')}` } });
+const metadata = (name, dependencies) => ({ name, version, dist: { tarball: `https://registry.npmjs.org/${name}/-/package.tgz`, integrity: `sha512-${Buffer.alloc(64, 1).toString('base64')}` }, ...(dependencies ? { dependencies } : {}) });
 
 test('published package evidence must match identity, exact version, registry and SHA-512', () => {
   const value = metadata('@deepseek-ai/dsh');
@@ -38,5 +38,26 @@ test('preflight separates retired overrides, unavailable direct packages and run
     assert.equal(report.desktopCandidateAdvertised, false);
     assert.equal(report.runtimeCompatibilityVerified, false);
     assert.equal(report.desktopFeeds.length, 3);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('preflight reports official closure packages without an exact override', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'workdsh-upgrade-closure-'));
+  try {
+    await mkdir(join(root, 'apps/web'), { recursive: true });
+    await mkdir(join(root, 'packages'), { recursive: true });
+    await writeFile(join(root, 'apps/web/package.json'), JSON.stringify({ devDependencies: { '@deepseek-ai/dsh': version }, pnpm: { overrides: { '@deepseek-ai/dsh': version, '@deepseek-ai/dsh-retired': version } } }));
+    const request = async url => {
+      if (url.includes('/feeds/')) return new Response(`version: ${version}\n`);
+      const name = decodeURIComponent(new URL(url).pathname.split('/')[1]);
+      if (name === '@deepseek-ai/dsh') return Response.json(metadata(name, { '@deepseek-ai/dsh-new': version }));
+      if (name === '@deepseek-ai/dsh-new') return Response.json(metadata(name));
+      return new Response('', { status: 404 });
+    };
+    const report = await inspectUpgrade(root, version, request);
+    assert.deepEqual(report.missingOverrides, ['@deepseek-ai/dsh-new']);
+    assert.equal(report.closurePackages, 2);
+    assert.equal(report.publicationVerified, true);
+    assert.deepEqual(report.obsoleteOverrideCandidates, ['@deepseek-ai/dsh-retired']);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

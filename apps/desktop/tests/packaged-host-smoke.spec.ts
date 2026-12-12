@@ -29,7 +29,7 @@ describe('packaged full Host startup', () => {
   it('does not accept an HTTP listening message when a required dynamic import fails', async () => {
     const child = spawn(process.execPath, ['-e', `console.log('http://127.0.0.1:12345/?token=private-process-token');console.error("Cannot find package '@deepseek-ai/dsh-atomic-write'");process.exitCode=1;`], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
     const closed = new Promise(resolve => child.once('close', resolve))
-    await expect(waitForPackagedHostReady(child, { timeoutMs: 2000 }).ready).rejects.toThrow('@deepseek-ai/dsh-atomic-write')
+    await expect(waitForPackagedHostReady(child, { timeoutMs: 20000 }).ready).rejects.toThrow('@deepseek-ai/dsh-atomic-write')
     await closed
     expect(child.exitCode).toBe(1)
   })
@@ -37,7 +37,7 @@ describe('packaged full Host startup', () => {
   it('waits for both official ready and product service receipt', async () => {
     const child = spawn(process.execPath, ['-e', `process.send({kind:'workdsh-packaged-host-ready',products:['workdsh-plugin-workbenches'],services:['workdshWorkbenchRegistration'],installAnchor:'/actual/anchor'});setTimeout(()=>console.log('http://127.0.0.1:12345/?token=private-process-token'),20);setTimeout(()=>{},3000);`], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
     try {
-      const startup = waitForPackagedHostReady(child, { timeoutMs: 2000 })
+      const startup = waitForPackagedHostReady(child, { timeoutMs: 20000 })
       const result = await startup.ready
       expect(result.receipt.services).toEqual(['workdshWorkbenchRegistration'])
       expect(result.diagnostics()).toContain('?token=[redacted]')

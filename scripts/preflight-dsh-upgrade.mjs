@@ -42,27 +42,58 @@ export function validatePublishedMetadata(value, name, version) {
   return { name, version, tarball: url.href, integrity, dependencies: value.dependencies ?? {}, peerDependencies: value.peerDependencies ?? {} };
 }
 
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await worker(items[index]);
+    }
+  }));
+  return results;
+}
+
 export async function inspectUpgrade(repositoryRoot, version, request = fetch) {
   if (!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) throw new Error('candidate must be an exact version');
   const requirements = await collectRequirements(repositoryRoot);
-  const queue = [...new Set(['@deepseek-ai/dsh', ...requirements.keys()])];
+  const webManifest = JSON.parse(await readFile(join(repositoryRoot, 'apps/web/package.json'), 'utf8'));
+  const overrides = webManifest.pnpm?.overrides ?? {};
+  const seen = new Set();
+  // Official closure starts at the Host package and follows registry dependencies.
+  // A newly published official package without an exact override would otherwise
+  // only surface after installation.
+  const closure = new Set(['@deepseek-ai/dsh']);
   const packages = [];
-  async function worker() {
-    while (queue.length) {
-      const name = queue.shift();
-      const url = `https://registry.npmjs.org/${encodeURIComponent(name)}/${version}`;
-      try {
-        const response = await request(url, { signal: AbortSignal.timeout(20_000) });
-        if (!response.ok) {
-          packages.push({ name, status: response.status === 404 ? 'not-published' : 'request-failed', httpStatus: response.status, uses: requirements.get(name) ?? [] });
-          continue;
-        }
-        const metadata = validatePublishedMetadata(await response.json(), name, version);
-        packages.push({ ...metadata, status: 'published', uses: requirements.get(name) ?? [] });
-      } catch (error) { packages.push({ name, status: 'request-failed', error: error.message, uses: requirements.get(name) ?? [] }); }
-    }
+  let frontier = [...new Set(['@deepseek-ai/dsh', ...requirements.keys()])];
+  async function fetchPackage(name) {
+    const url = `https://registry.npmjs.org/${encodeURIComponent(name)}/${version}`;
+    try {
+      const response = await request(url, { signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) {
+        return { name, status: response.status === 404 ? 'not-published' : 'request-failed', httpStatus: response.status, uses: requirements.get(name) ?? [] };
+      }
+      const metadata = validatePublishedMetadata(await response.json(), name, version);
+      return { ...metadata, status: 'published', uses: requirements.get(name) ?? [] };
+    } catch (error) { return { name, status: 'request-failed', error: error.message, uses: requirements.get(name) ?? [] }; }
   }
-  await Promise.all(Array.from({ length: 8 }, worker));
+  while (frontier.length) {
+    const batch = frontier.filter(name => !seen.has(name));
+    for (const name of batch) seen.add(name);
+    if (!batch.length) break;
+    const settled = await mapLimit(batch, 8, fetchPackage);
+    const next = [];
+    for (const item of settled) {
+      packages.push(item);
+      if (item.status !== 'published') continue;
+      for (const dependency of Object.keys(item.dependencies ?? {})) {
+        if (dependency !== '@deepseek-ai/dsh' && !dependency.startsWith('@deepseek-ai/dsh-')) continue;
+        closure.add(dependency);
+        if (!seen.has(dependency)) next.push(dependency);
+      }
+    }
+    frontier = next;
+  }
   const desktopFeeds = await Promise.all(['mac-arm64', 'mac-x64', 'win-x64'].map(async target => {
     const url = `https://download.deepseek.com/dsh-desk/feeds/${target}/nightly${target.startsWith('mac') ? '-mac' : ''}.yml`;
     try {
@@ -76,12 +107,15 @@ export async function inspectUpgrade(repositoryRoot, version, request = fetch) {
     } catch (error) { return { target, url, status: 'request-failed', error: error.message }; }
   }));
   packages.sort((a, b) => a.name.localeCompare(b.name));
+  const requiredDirect = item => item.name === '@deepseek-ai/dsh' || item.uses.some(use => use.field !== 'overrides');
   return {
     candidate: version, checkedAt: new Date().toISOString(),
     packages, desktopFeeds,
-    missingDirectPackages: packages.filter(item => item.status === 'not-published' && (item.name === '@deepseek-ai/dsh' || item.uses.some(use => use.field !== 'overrides'))).map(item => item.name),
+    closurePackages: closure.size,
+    missingDirectPackages: packages.filter(item => item.status === 'not-published' && requiredDirect(item)).map(item => item.name),
+    missingOverrides: packages.filter(item => item.status === 'published' && closure.has(item.name) && overrides[item.name] !== version).map(item => item.name).sort(),
     obsoleteOverrideCandidates: packages.filter(item => item.status === 'not-published' && item.uses.every(use => use.field === 'overrides')).map(item => item.name),
-    publicationVerified: packages.every(item => item.status === 'published' || (item.name !== '@deepseek-ai/dsh' && item.status === 'not-published' && item.uses.every(use => use.field === 'overrides'))),
+    publicationVerified: packages.filter(item => requiredDirect(item) || closure.has(item.name)).every(item => item.status === 'published'),
     desktopCandidateAdvertised: desktopFeeds.every(item => item.status === 'candidate-advertised'),
     runtimeCompatibilityVerified: false,
   };
@@ -94,6 +128,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   report.sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, JSON.stringify(report, null, 2) + '\n');
-  console.log(JSON.stringify({ candidate: version, packages: report.packages.length, missingDirectPackages: report.missingDirectPackages, obsoleteOverrideCandidates: report.obsoleteOverrideCandidates, feeds: report.desktopFeeds.map(({ target, status, feedVersion }) => ({ target, status, feedVersion })), runtimeCompatibilityVerified: false, output }, null, 2));
-  if (!report.publicationVerified || !report.desktopCandidateAdvertised) process.exitCode = 1;
+  console.log(JSON.stringify({ candidate: version, packages: report.packages.length, missingDirectPackages: report.missingDirectPackages, missingOverrides: report.missingOverrides, obsoleteOverrideCandidates: report.obsoleteOverrideCandidates, feeds: report.desktopFeeds.map(({ target, status, feedVersion }) => ({ target, status, feedVersion })), runtimeCompatibilityVerified: false, output }, null, 2));
+  if (!report.publicationVerified || !report.desktopCandidateAdvertised || report.missingOverrides.length > 0) process.exitCode = 1;
 }
