@@ -13,7 +13,7 @@ const report={app,directory,checks:{}}
 const env={...process.env,WORKDSH_DESKTOP_USER_DATA:join(directory,'user-data'),npm_config_registry:'https://registry.npmmirror.com'}
 for(const key of Object.keys(env)) if(/KEY|SECRET|TOKEN|PASSWORD|^DSH_|^NODE_OPTIONS$|^NODE_PATH$/.test(key)) delete env[key]
 const log=createWriteStream(join(directory,'application.log'))
-let child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1'],{env,stdio:['ignore','pipe','pipe']})
+let child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{env,stdio:['ignore','pipe','pipe']})
 child.stdout.pipe(log); child.stderr.pipe(log)
 let browser
 try {
@@ -22,7 +22,12 @@ try {
  }
  if(!browser) throw new Error('Candidate did not open its test browser endpoint')
  const pages=()=>browser.contexts().flatMap(c=>c.pages())
- async function waitPage(test,timeout=20000) { const until=Date.now()+timeout; while(Date.now()<until) { for(const p of pages()) { try {if(!p.isClosed() && await test(p)) return p} catch {}} await new Promise(r=>setTimeout(r,100)) } throw new Error('Expected application page did not appear') }
+  const dismiss=async(p,settle=2500)=>{ await p.waitForTimeout(settle); let clean=0; for(let i=0;i<40&&clean<2;i++){ const n=await p.locator('[role=presentation]').count(); if(!n){ clean++; await p.waitForTimeout(600); continue } clean=0; const b=p.locator('[role=presentation]').last().getByRole('button',{name:/^(继续|关闭|知道了|确定|我已知晓)$/}); if(await b.count()){ try{await b.last().click({timeout:4000})}catch{} } else { await p.keyboard.press('Escape').catch(()=>{}) } await p.waitForTimeout(600) } }
+ /** 设置 lives in the account menu, not the sidebar. */
+ const openSettings=async(p)=>{ await dismiss(p); const visible=p.getByText('设置',{exact:true}).locator('visible=true'); if(!await visible.count()){ await p.locator('[aria-label="账号菜单"]').first().click(); await p.waitForTimeout(1500) } await p.getByText('设置',{exact:true}).locator('visible=true').first().click() }
+ async function waitPage(test,timeout=20000) { const until=Date.now()+timeout; while(Date.now()<until) { for(const p of pages()) { try {if(!p.isClosed() && await test(p)) return p} catch {}} await new Promise(r=>setTimeout(r,100)) }
+  for(const p of pages()) { try { console.log('PAGE',p.url(),JSON.stringify((await p.locator('body').innerText()).slice(0,500))); await p.screenshot({path:join(directory,'timeout-'+pages().indexOf(p)+'.png')}) } catch {} }
+  throw new Error('Expected application page did not appear') }
  let entry=pages()[0]
  await entry.getByRole('heading',{name:'选择使用方式'}).waitFor({timeout:20000})
  report.checks.connectionEntry=true
@@ -38,11 +43,11 @@ try {
  await personal.getByText('项目',{exact:true}).first().waitFor({timeout:15000})
  report.checks.personalProjectsEntry=true
  report.checks.personalCollaborationInactive=await personal.getByText('协作',{exact:true}).count()===0
- report.checks.settingsPresent=text.includes('设置')
  report.checks.pluginsPresent=text.includes('插件')
  await personal.screenshot({path:join(directory,'personal.png')})
- const previewContinue=personal.getByRole('button',{name:'继续',exact:true});try{await previewContinue.waitFor({timeout:10000});await previewContinue.click()}catch(error){if(!/Timeout/.test(error.message))throw error}
+ await dismiss(personal)
  await personal.getByText('插件',{exact:true}).first().click();
+ await dismiss(personal)
  await personal.getByRole('button',{name:'添加插件',exact:true}).click();
  await personal.getByPlaceholder('例如 dsh-plugin-whale-pet').fill(process.env.WORKDSH_TEST_ENTERPRISE_ARCHIVE);
  await personal.getByRole('button',{name:'安装',exact:true}).click();
@@ -51,7 +56,8 @@ try {
  await personal.getByText('插件安装中…',{exact:true}).waitFor({state:'hidden',timeout:180000});
  await personal.screenshot({path:join(directory,'installed-enterprise-plugin.png')});
  report.checks.installedThroughOfficialUi=true;
- await personal.getByText('设置',{exact:true}).first().click();
+ await openSettings(personal);
+ report.checks.settingsPresent=await personal.getByText('企业账号',{exact:true}).locator('visible=true').count()>0
  await personal.getByText('企业账号',{exact:true}).first().click();
  await personal.getByRole('button',{name:'连接企业',exact:true}).waitFor({timeout:30000});
  await personal.screenshot({path:join(directory,'enterprise-connect.png')});
@@ -71,14 +77,14 @@ try {
  await enterprise.getByText('协作',{exact:true}).first().click();
  await enterprise.getByRole('heading',{name:'协作',exact:true}).waitFor();
  report.checks.enterpriseCollaborationActive=true;
- await enterprise.getByText('设置',{exact:true}).first().click();
+ await openSettings(enterprise);
  await enterprise.getByText('企业账号',{exact:true}).first().click();
  await enterprise.getByRole('button',{name:'退出企业账号',exact:true}).click();
  await waitPage(p=>p.getByRole('heading',{name:'选择使用方式'}).count(),30000);
  report.checks.enterpriseLogout=true;
  await browser.close();browser=undefined;
  const stopped=once(child,'exit');child.kill('SIGTERM');await stopped;
- child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1'],{env,stdio:['ignore','pipe','pipe']});child.stdout.pipe(log);child.stderr.pipe(log);
+ child=spawn(join(app,'Contents/MacOS/WorkDSH'),['--remote-debugging-port=19531','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{env,stdio:['ignore','pipe','pipe']});child.stdout.pipe(log);child.stderr.pipe(log);
  for(let pass=0;pass<100;pass++){try{browser=await chromium.connectOverCDP('http://127.0.0.1:19531');break}catch{await new Promise(r=>setTimeout(r,200))}}
  if(!browser)throw new Error('Restart did not expose test endpoint');
  const restarted=await waitPage(p=>p.getByRole('heading',{name:'选择使用方式'}).count(),30000);
@@ -89,6 +95,7 @@ try {
  await returnedPersonal.getByText('项目',{exact:true}).first().waitFor();
  report.checks.personalAfterLogout=true;
  await returnedPersonal.getByText('插件',{exact:true}).first().click();
+ await dismiss(returnedPersonal)
  await returnedPersonal.getByText('workdsh-enterprise-connection',{exact:true}).click();
  await returnedPersonal.getByRole('button',{name:/卸载.*workdsh-enterprise-connection/}).click();
  await returnedPersonal.getByRole('button',{name:'卸载',exact:true}).click();
@@ -96,6 +103,7 @@ try {
  report.checks.uninstalledThroughOfficialUi=true;
  const personalManifest=JSON.parse(readFileSync(join(env.WORKDSH_DESKTOP_USER_DATA,'dsh-home/profiles/workdsh/package.json'),'utf8'));
  report.checks.enterpriseDependencyRemoved=!personalManifest.dependencies?.['workdsh-enterprise-connection'];
+ await dismiss(returnedPersonal)
  await returnedPersonal.getByRole('button',{name:'添加插件',exact:true}).click();
  await returnedPersonal.getByPlaceholder('例如 dsh-plugin-whale-pet').fill(process.env.WORKDSH_TEST_ENTERPRISE_ARCHIVE);
  await returnedPersonal.getByRole('button',{name:'安装',exact:true}).click();
