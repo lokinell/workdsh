@@ -16,6 +16,7 @@ import { connectionEntryHtml, enterpriseLoginHtml, connectionLoadingHtml } from 
 import { connectionPartition, enterpriseConnection, type DesktopConnection } from './connection-mode.ts'
 import { parseDeploymentConfig } from './deployment-config.ts'
 import { EnterpriseLogin, startEnterpriseAuthority, type Authority } from './enterprise-auth.ts'
+import { ssoEnterpriseLogin } from './enterprise-sso.ts'
 import { desktopEnterprisePatch, enterpriseEnvironment, enterpriseSpace, materializeRuntimeProfile, markProfileUpdated, officialLauncher, officialHostLauncher } from './local-runtime.ts'
 import { manageCommand } from './command-management.ts'
 import { createRuntimeOutputRedactor, redactRuntimeOutput, runtimeFailureDetail, runtimeFailureLog } from './runtime-diagnostics.ts'
@@ -444,10 +445,7 @@ function installLoginHandlers(): void {
       if (!value || typeof value.account !== 'string' || typeof value.password !== 'string') throw new Error('请输入账号和密码')
       const login = await EnterpriseLogin.login(pendingConnection.portalOrigin, value.account, value.password)
       admittedLogin = login
-      const space = enterpriseSpace(app.getPath('userData'), login.backendUrl, login.actor)
-      enterprise = { login, ...space }
-      const prepared = await prepareProfile(space.home)
-      await activateEnterprise(prepared.existingHome)
+      await enterEnterprise(login)
       return {}
     } catch (error) {
       const message = error instanceof Error ? error.message : '企业登录失败'
@@ -456,6 +454,29 @@ function installLoginHandlers(): void {
       return { error: message }
     } finally { endSwitch() }
   })
+  ipcMain.handle('workdsh:enterprise-sso-login', async event => {
+    if (!entrySurface || event.sender !== window?.webContents || switching || !pendingConnection || enterprise) return { error: '此页面不能发起企业登录' }
+    switching = true
+    let admittedLogin: EnterpriseLogin | undefined
+    try {
+      const login = await ssoEnterpriseLogin(pendingConnection.portalOrigin)
+      admittedLogin = login
+      await enterEnterprise(login)
+      return {}
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '企业 SSO 登录失败'
+      if (enterprise) { await leaveWorkspace(); showConnectionEntry(); dialog.showErrorBox('无法进入企业', message) }
+      else if (admittedLogin && !await admittedLogin.logout()) dialog.showErrorBox('企业启动未完成', '本机未进入企业运行；后台连接失败，远端登录撤销尚未确认。')
+      return { error: message }
+    } finally { endSwitch() }
+  })
+}
+
+async function enterEnterprise(login: EnterpriseLogin): Promise<void> {
+  const space = enterpriseSpace(app.getPath('userData'), login.backendUrl, login.actor)
+  enterprise = { login, ...space }
+  const prepared = await prepareProfile(space.home)
+  await activateEnterprise(prepared.existingHome)
 }
 
 function installConnectionMenu(): void {

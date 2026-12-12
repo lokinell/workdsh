@@ -1688,6 +1688,12 @@ importers:
         specifier: workspace:*
         version: link:../../contracts
 
+  ../../packages/providers/identity-oidc:
+    devDependencies:
+      '@types/node':
+        specifier: 22.19.0
+        version: 22.19.0
+
   ../../packages/providers/runtime-isolated:
     dependencies:
       '@deepseek-ai/cordis':

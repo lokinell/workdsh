@@ -6,12 +6,12 @@ window.addEventListener('DOMContentLoaded', () => {
   const status = document.querySelector<HTMLElement>('#status')
   if (!form || !status) return
   let busy = false
-  const perform = async (value: { account: string, password: string }): Promise<void> => {
+  const perform = async (pending: string, invoke: () => Promise<unknown>): Promise<void> => {
     if (busy) return
-    busy = true; status.textContent = '正在核验企业账号并准备本机运行…'
+    busy = true; status.textContent = pending
     for (const button of form.querySelectorAll('button')) button.disabled = true
     try {
-      const result = await ipcRenderer.invoke('workdsh:enterprise-login', value) as { error?: string }
+      const result = await invoke() as { error?: string }
       if (result.error) status.textContent = result.error
       else status.textContent = '正在启动本机官方 DSH…'
     } catch { status.textContent = '无法完成操作，请返回入口后重试' }
@@ -26,6 +26,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const password = document.querySelector<HTMLInputElement>('#password')!
     const value = { account: account.value, password: password.value }
     password.value = ''
-    void perform(value)
+    void perform('正在核验企业账号并准备本机运行…', () => ipcRenderer.invoke('workdsh:enterprise-login', value))
+  })
+  document.querySelector('#sso-login')?.addEventListener('click', () => {
+    void perform('已打开浏览器，请在浏览器中完成 SSO 登录…', () => ipcRenderer.invoke('workdsh:enterprise-sso-login'))
   })
 })

@@ -444,7 +444,8 @@
   {
     "path": "../../packages/providers/identity-oidc",
     "title": "SSO 身份提供方",
-    "status": "planned",
+    "status": "in_progress",
+    "moduleVersion": "0.1",
     "directories": [
       "src/domain",
       "src/services",

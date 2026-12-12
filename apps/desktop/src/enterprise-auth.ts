@@ -1,26 +1,15 @@
 /** Main-process authentication; the opaque member token never enters a renderer or CLI. */
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
+import { parseEnterpriseMember, type EnterpriseMember } from '../../../packages/providers/identity-oidc/dist/domain/member.js'
 import { enterpriseConnection } from './connection-mode.ts'
 
-export interface EnterpriseMember {
-  id: string
-  organizationId: string
-  organizationName: string
-  displayName: string
-  email: string
-  role: 'OWNER' | 'ADMIN' | 'MEMBER'
-  mustChangePassword: boolean
-}
+export type { EnterpriseMember } from '../../../packages/providers/identity-oidc/dist/domain/member.js'
 
 function member(value: unknown): EnterpriseMember {
-  if (!value || typeof value !== 'object') throw new Error('企业后台返回了无效的成员信息')
-  const m = value as Record<string, unknown>
-  if (['id', 'organizationId', 'organizationName', 'displayName', 'email', 'role'].some(k => typeof m[k] !== 'string' || !(m[k] as string).length)
-    || typeof m.mustChangePassword !== 'boolean' || !['OWNER', 'ADMIN', 'MEMBER'].includes(String(m.role))) throw new Error('企业后台返回了无效的成员信息')
-  if (m.mustChangePassword) throw new Error('请先在企业后台修改初始密码，再登录 Desktop')
-  return { id: m.id as string, organizationId: m.organizationId as string, organizationName: m.organizationName as string,
-    displayName: m.displayName as string, email: m.email as string, role: m.role as EnterpriseMember['role'], mustChangePassword: m.mustChangePassword }
+  const parsed = parseEnterpriseMember(value)
+  if (parsed.mustChangePassword) throw new Error('请先在企业后台修改初始密码，再登录 Desktop')
+  return parsed
 }
 
 export class EnterpriseLogin {
@@ -50,7 +39,7 @@ export class EnterpriseLogin {
       const actor = member(await verified.json())
       const admitted = data.member as { id?: unknown, organizationId?: unknown }
       if (!admitted || admitted.id !== actor.id || admitted.organizationId !== actor.organizationId) throw new Error('企业账号归属不一致')
-      return new EnterpriseLogin(backend, data.token, actor, request)
+      return EnterpriseLogin.adoptVerified(backend, data.token, actor, request)
     } catch (error) {
       // Login already created a backend session, even though local admission has not succeeded.
       let revoked = false
@@ -61,6 +50,12 @@ export class EnterpriseLogin {
       if (!revoked) throw new Error(`${error instanceof Error ? error.message : '企业账号核验失败'}；后台登录撤销尚未确认`)
       throw error
     }
+  }
+  /** Wraps a member the backend already verified (password login or OIDC SSO); never client input. */
+  static adoptVerified(origin: string, token: string, actor: EnterpriseMember, request: typeof fetch = fetch): EnterpriseLogin {
+    const backend = enterpriseConnection(origin).portalOrigin
+    if (!/^[A-Za-z0-9_-]{32,256}$/u.test(token)) throw new Error('企业登录响应无效')
+    return new EnterpriseLogin(backend, token, Object.freeze({ ...member(actor) }), request)
   }
   async request(path: string, method = 'GET', body?: string): Promise<Response> {
     if (!this.#token) throw new Error('企业登录已退出')

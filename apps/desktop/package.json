@@ -29,9 +29,10 @@
     "node": "^22.19.0 || >=24.0.0"
   },
   "scripts": {
-    "build": "node scripts/generate-windows-app-icon.mjs && node scripts/generate-mac-app-icon.mjs && node scripts/generate-tray-icons.mjs && node scripts/clean.mjs && tsdown && tsc -p tsconfig.json --emitDeclarationOnly",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
-    "test": "vitest run && node --test scripts/verify-profile-release.test.mjs scripts/official-desktop-release.test.mjs",
+    "build:identity-oidc": "tsc -p ../../packages/providers/identity-oidc/tsconfig.json --typeRoots ./node_modules/@types",
+    "build": "yarn run build:identity-oidc && node scripts/generate-windows-app-icon.mjs && node scripts/generate-mac-app-icon.mjs && node scripts/generate-tray-icons.mjs && node scripts/clean.mjs && tsdown && tsc -p tsconfig.json --emitDeclarationOnly",
+    "typecheck": "yarn run build:identity-oidc && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "test": "yarn run build:identity-oidc && vitest run && node --test scripts/verify-profile-release.test.mjs scripts/official-desktop-release.test.mjs",
     "check": "yarn run build && yarn run typecheck && yarn run test",
     "check:win-package": "yarn run check",
     "check:mac-package": "yarn run check",

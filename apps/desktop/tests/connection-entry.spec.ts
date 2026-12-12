@@ -26,3 +26,12 @@ it('requires installing the enterprise account plugin before showing an active l
   expect(html).toContain('workdsh://personal')
   expect(html).not.toContain('>企业登录</button>')
 })
+
+it('offers a password form and a separate SSO action without embedding provider content', async () => {
+  const { enterpriseLoginHtml } = await import('../src/connection-entry.ts')
+  const html = enterpriseLoginHtml('https://company.example')
+  expect(html).toContain('id="sso-login"')
+  expect(html).toContain('使用企业 SSO 单点登录')
+  expect(html).toContain('form-action \'none\'')
+  expect(html).not.toContain('<script')
+})

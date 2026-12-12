@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { EnterpriseLogin, startEnterpriseAuthority, type Authority } from '../src/enterprise-auth.ts'
 
-const actor = { id: 'member-a', organizationId: 'org-a', organizationName: 'Example company', displayName: 'A', email: 'a@example.test', role: 'MEMBER', mustChangePassword: false }
+const actor = { id: 'member-a', organizationId: 'org-a', organizationName: 'Example company', displayName: 'A', email: 'a@example.test', role: 'MEMBER' as const, mustChangePassword: false }
 const token = 'A'.repeat(43)
 const json = (value: unknown, status = 200): Response => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 let bridge: Authority | undefined
@@ -155,5 +155,14 @@ describe('Desktop Main enterprise authority', () => {
     active = false;
     expect((await fetch(`${bridge.url}/api/extensions/reports/list`, {headers})).status).toBe(401);
     expect(calls.filter(call => call.url.includes('/api/extensions/'))).toHaveLength(1);
+  });
+
+  it('adopts only a verified SSO member and rejects a malformed token or member', () => {
+    const login = EnterpriseLogin.adoptVerified('https://company.test', token, actor);
+    expect(login.actor.id).toBe(actor.id);
+    expect(() => EnterpriseLogin.adoptVerified('https://company.test', 'short', actor)).toThrow('企业登录响应无效');
+    expect(() => EnterpriseLogin.adoptVerified('https://company.test', token, { ...actor, role: 'SUPERUSER' } as never)).toThrow();
+    expect(() => EnterpriseLogin.adoptVerified('http://company.example', token, actor)).toThrow('HTTPS');
+    expect(JSON.stringify(login)).not.toContain(token);
   });
  });
