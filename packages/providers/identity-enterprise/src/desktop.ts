@@ -57,6 +57,12 @@ export default class EnterpriseDesktopIdentity extends Service implements Identi
         return Response.json(await this.sync.status(request.signal), { headers: { 'cache-control': 'no-store' } });
       } catch { return Response.json({ error: '同步未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
     });
+    register('/api/member/model-usage', ['GET'], async request => {
+      try {
+        await this.resolve(undefined, request.signal);
+        return Response.json(await this.authority.usage(request.signal), { headers: { 'cache-control': 'no-store' } });
+      } catch { return Response.json({ error: '用量未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
+    });
   }
   async [Service.init](): Promise<void> {
     this.identity = await EnterpriseMemberIdentity.admit(signal => this.authority.verify(signal));

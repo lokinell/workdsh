@@ -33,11 +33,13 @@
   },
   "dependencies": {
     "workdsh-provider-identity-enterprise": "0.1.0-alpha.3",
-    "workdsh-plugin-enterprise-collaboration": "0.1.0-alpha.1"
+    "workdsh-plugin-enterprise-collaboration": "0.1.0-alpha.1",
+    "workdsh-plugin-usage": "0.1.0-alpha.1"
   },
   "bundledDependencies": [
     "workdsh-provider-identity-enterprise",
-    "workdsh-plugin-enterprise-collaboration"
+    "workdsh-plugin-enterprise-collaboration",
+    "workdsh-plugin-usage"
   ],
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

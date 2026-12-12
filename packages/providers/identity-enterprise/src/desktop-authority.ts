@@ -115,6 +115,13 @@ export class DesktopAuthority {
     await this.account(input.signal);
     return value as T;
   }
+  /** The member's own usage view; the backend scopes it to the fixed logged-in member. */
+  async usage<T = unknown>(signal?: AbortSignal): Promise<T> {
+    await this.account(signal);
+    const value = await this.request('/api/member/model-usage', 'GET', undefined, signal);
+    await this.account(signal);
+    return value as T;
+  }
   async collaborationBinding(signal?: AbortSignal): Promise<{url:string;authorization:string}> {
     await this.account(signal);
     const binding = await this.credentials();

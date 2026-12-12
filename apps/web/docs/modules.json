@@ -306,7 +306,7 @@
   {
     "path": "../../packages/plugins/usage",
     "title": "用量与统计",
-    "status": "planned",
+    "status": "in_progress",
     "directories": [
       "src/domain",
       "src/services",
@@ -319,7 +319,8 @@
     ],
     "requirements": [
       "R14"
-    ]
+    ],
+    "moduleVersion": "0.1"
   },
   {
     "path": "../../packages/plugins/admin",

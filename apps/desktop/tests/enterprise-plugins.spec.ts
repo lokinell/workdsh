@@ -15,15 +15,15 @@ it('discovers explicitly installed enterprise code and rejects incompatible vers
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-it('discovers both bundled enterprise plugins only while their connection package remains explicitly installed',()=>{
+it('discovers all bundled enterprise plugins only while their connection package remains explicitly installed',()=>{
  const root=mkdtempSync(join(tmpdir(),'enterprise-bundle-'));
  try{
   writeFileSync(join(root,'package.json'),JSON.stringify({dependencies:{'workdsh-enterprise-connection':'file:./enterprise.tgz'}}));
   const bundle=join(root,'node_modules','workdsh-enterprise-connection');mkdirSync(bundle,{recursive:true});writeFileSync(join(bundle,'package.json'),'{}');
-  for(const name of ['workdsh-provider-identity-enterprise','workdsh-plugin-enterprise-collaboration']){
+  for(const name of ['workdsh-provider-identity-enterprise','workdsh-plugin-enterprise-collaboration','workdsh-plugin-usage']){
    const directory=join(bundle,'node_modules',name);mkdirSync(directory,{recursive:true});writeFileSync(join(directory,'package.json'),JSON.stringify({name,exports:{'./desktop':'./dist/desktop.js'},peerDependencies:{'@deepseek-ai/dsh':'0.2.0-rc.2'}}));
   }
-  expect(installedEnterprisePlugins(root,'0.2.0-rc.2')).toHaveLength(2);
+  expect(installedEnterprisePlugins(root,'0.2.0-rc.2')).toHaveLength(3);
   writeFileSync(join(root,'package.json'),'{}');expect(installedEnterprisePlugins(root,'0.2.0-rc.2')).toEqual([]);
  }finally{rmSync(root,{recursive:true,force:true})}
 });
