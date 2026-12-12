@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
 import { createWriteStream, mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 const require = createRequire(new URL('../../web/package.json', import.meta.url))
 const { chromium } = require('@playwright/test')
 const app = process.env.WORKDSH_TEST_APP
@@ -20,7 +21,7 @@ const gatewayUrl = process.env.WORKDSH_TEST_GATEWAY_URL
 const gatewayKey = process.env.WORKDSH_TEST_GATEWAY_KEY
 for (const [name, value] of Object.entries({ WORKDSH_TEST_APP: app, WORKDSH_TEST_USER_DATA: home, WORKDSH_TEST_BACKEND: backend, WORKDSH_TEST_GATEWAY_URL: gatewayUrl, WORKDSH_TEST_GATEWAY_KEY: gatewayKey, WORKDSH_TEST_ACCOUNTS: process.env.WORKDSH_TEST_ACCOUNTS, WORKDSH_TEST_ADMIN_EMAIL: process.env.WORKDSH_TEST_ADMIN_EMAIL, WORKDSH_TEST_ADMIN_PASSWORD: process.env.WORKDSH_TEST_ADMIN_PASSWORD })) if (!value) throw new Error('Missing acceptance configuration: ' + name)
 const accounts = JSON.parse(readFileSync(process.env.WORKDSH_TEST_ACCOUNTS, 'utf8'))
-const directory = mkdtempSync('/private/tmp/workdsh-governance-')
+const directory = mkdtempSync(join(tmpdir(), 'workdsh-governance-'))
 const report = { app, home, directory, backend, checks: {} }
 const env = { ...process.env, WORKDSH_DESKTOP_USER_DATA: home }
 for (const key of Object.keys(env)) if (/KEY|SECRET|TOKEN|PASSWORD|^DSH_|^NODE_OPTIONS$|^NODE_PATH$/.test(key)) delete env[key]

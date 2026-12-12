@@ -60,4 +60,18 @@ Electron 负责入口、登录、本机进程和窗口；官方 Host、设置、
 
 产品目标版本与用户已安装应用的实际版本须分别核对；更新源码 pin 不等于已安装应用升级。不同平台的安装、图形窗口、本机工具和退出行为需要分别验收，不能以一个平台或源码检查代替所有平台支持。开发候选包与正式签名、发布安装包的状态应在发行说明中区分。
 
+## 真实安装包验收脚本
+
+三个脚本都在 `apps/desktop/scripts/`，都用 CDP 驱动已安装的应用，都需要 `WORKDSH_TEST_APP`（`WorkDSH.app` 路径）、`WORKDSH_TEST_BACKEND`（后台地址）和 `WORKDSH_TEST_ACCOUNTS`（含 `members[]` 的登录夹具）。它们打印一份 JSON 报告到临时目录，`ok=false` 时以非零码退出。
+
+| 脚本 | 覆盖 | 额外环境变量 |
+| --- | --- | --- |
+| `accept-enterprise-installation.mjs` | 插件安装/启用/卸载/重装、企业登录、协作页、退出、重启留存 | `WORKDSH_TEST_ENTERPRISE_ARCHIVE`、`WORKDSH_TEST_USER_DATA`（新的空目录） |
+| `revoke-leg.mjs` | 成员停用后会话与协作立即 401、桌面退回选择页 | `WORKDSH_TEST_USER_DATA`（上一步跑完的目录）、`WORKDSH_TEST_ADMIN_EMAIL`、`WORKDSH_TEST_ADMIN_PASSWORD` |
+| `accept-enterprise-governance.mjs` | 设置页配置公司模型并经网关完成一轮对话、正文同步入库、设备撤销后新正文被拒 | `WORKDSH_TEST_GATEWAY_URL`、`WORKDSH_TEST_GATEWAY_KEY`、`WORKDSH_TEST_ADMIN_EMAIL`、`WORKDSH_TEST_ADMIN_PASSWORD` |
+
+运行顺序：安装 → 撤权 → 治理。安装跑完的 `user-data` 是后两个的前置（插件已装、后台地址已记）；治理脚本每次自行登记新设备，撤权脚本会停用成员，之后再跑安装前需先恢复该成员。
+
+网关需要按 SSE 返回 `stream:true`（`data: {...}` 分块 + `data: [DONE]`）；返回整段 JSON 的供应商会让客户端反复重试。
+
 源码责任、运行时组合与打包校验要求见[Desktop 所有权边界](desktop-boundaries.md)。
