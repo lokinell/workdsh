@@ -13,7 +13,8 @@
 - 数据绑定：`tableIds` 引用在线表格；**发布时**读取表格并写入不可变 `PageRevision` 快照。
 - 发布要求页面修订号匹配；绑定的表格必须存在且属于当前成员，否则发布失败。
 - 撤销只清除 `publishedRevision` 指针，历史修订保持可读。
-- 管理路由 `/api/workdsh-pages` 在解析身份后执行；页面与未来的 Agent 工具共用同一个 `PageStore`。
+- 管理路由 `/api/workdsh-pages` 在解析身份后执行；页面与 Agent 工具共用同一个 `PageStore`。
+- Agent 工具 `workdsh_pages_list` / `workdsh_pages_read` 已接入同一个 `PageStore`（只读）。
 
 ## 尚未完成
 

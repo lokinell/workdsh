@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fail } from './errors.mjs';
 
 const DEFAULTS = Object.freeze({
@@ -53,8 +53,19 @@ export function readServiceConfig(env = process.env) {
   }
   const host = env.MEMBER_PROCESS_HOST ?? DEFAULTS.host;
   if (typeof host !== 'string' || !host.trim()) fail('config/host', 'MEMBER_PROCESS_HOST must not be empty');
+  const accountsRoot = absolutePath(env.MEMBER_PROCESS_ACCOUNTS_ROOT ?? DEFAULTS.accountsRoot, 'MEMBER_PROCESS_ACCOUNTS_ROOT');
+  const socketSetting = env.MEMBER_PROCESS_CONTROL_SOCKET ?? join(accountsRoot, '.control.sock');
+  let controlSocket;
+  if (socketSetting !== 'off') {
+    controlSocket = absolutePath(socketSetting, 'MEMBER_PROCESS_CONTROL_SOCKET');
+    const socketRelative = relative(accountsRoot, controlSocket);
+    if (socketRelative.startsWith('..') || socketRelative.startsWith(`${sep}`)) {
+      fail('config/socket', 'The control socket must live inside the private accounts root');
+    }
+  }
   return {
-    accountsRoot: absolutePath(env.MEMBER_PROCESS_ACCOUNTS_ROOT ?? DEFAULTS.accountsRoot, 'MEMBER_PROCESS_ACCOUNTS_ROOT'),
+    accountsRoot,
+    controlSocket,
     runtimeRoot: absolutePath(env.MEMBER_PROCESS_RUNTIME_ROOT ?? DEFAULTS.runtimeRoot, 'MEMBER_PROCESS_RUNTIME_ROOT'),
     host,
     port: positiveInteger(env.MEMBER_PROCESS_PORT, 'MEMBER_PROCESS_PORT', DEFAULTS.port),

@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { AutomationScheduler } from '../dist/scheduler.js';
 
 const MINUTE = 60_000;
-const rule = { name: 'daily report', everyMinutes: 60, timeZone: 'Asia/Shanghai', prompt: '生成日报' };
+const rule = { name: 'daily report', everyMinutes: 60, timeZone: 'Asia/Shanghai', cwd: '/tmp/workspace', prompt: '生成日报' };
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'automations-'));
   const calls = [];
   const sessions = {
-    async create(request) { calls.push(['create', request]); return 'session-a'; },
+    async create(request) { calls.push(['create', request]); return { sessionId: 'session-a' }; },
     async prompt(request) { calls.push(['prompt', request]); },
   };
   return { directory, file: join(directory, 'automations.json'), calls, sessions,

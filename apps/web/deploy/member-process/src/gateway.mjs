@@ -30,7 +30,11 @@ function parseCookies(header) {
     if (index <= 0) continue;
     const name = part.slice(0, index).trim();
     if (!name || name in cookies) continue;
-    cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
+    try {
+      cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      /* malformed cookie is ignored */
+    }
   }
   return cookies;
 }
@@ -125,8 +129,12 @@ export function createMemberGateway({ supervisor, tickets, logger = () => {} }) 
       socket.end(`HTTP/1.1 ${failureStatus(error) === 401 ? '401 Unauthorized' : '503 Service Unavailable'}\r\nconnection: close\r\n\r\n`);
       return;
     }
-    const upstream = connectSocket(portOf(lease.baseUrl), '127.0.0.1', () => {
+    const port = portOf(lease.baseUrl);
+    const upstream = connectSocket(port, '127.0.0.1', () => {
       const headers = forwardedHeaders(req.headers);
+      headers.connection = 'Upgrade';
+      headers.upgrade = req.headers.upgrade ?? 'websocket';
+      headers.host = `127.0.0.1:${port}`;
       const lines = [`${req.method} ${req.url} HTTP/1.1`];
       for (const [name, value] of Object.entries(headers)) {
         for (const item of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${item}`);

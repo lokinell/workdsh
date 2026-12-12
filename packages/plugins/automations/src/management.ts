@@ -25,8 +25,7 @@ export function registerAutomationsConnection(ctx: Context, scheduler: Automatio
           const input: RuleInput = {
             name: text(payload.name, 120), prompt: text(payload.prompt, 20_000),
             everyMinutes: Number(payload.everyMinutes), timeZone: text(payload.timeZone, 64),
-            ...(typeof payload.workspaceId === 'string' && payload.workspaceId ? { workspaceId: payload.workspaceId } : {}),
-            ...(typeof payload.cwd === 'string' && payload.cwd ? { cwd: payload.cwd } : {}),
+            cwd: text(payload.cwd, 4096),
           };
           return Response.json(ok(await scheduler.createRule(input)));
         }

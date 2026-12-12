@@ -3,8 +3,14 @@ import type { ConnectionRpcResult, HostConnectionHandle } from '@deepseek-ai/dsh
 import type { IdentityService } from 'workdsh-contracts';
 import type { Actor, ApplicationInput, ApplicationStore } from './store.js';
 import { applicationsManagementPath } from './management-path.js';
+import { randomUUID } from 'node:crypto';
 
-declare module '@deepseek-ai/cordis' { interface Context { workdshIdentity: IdentityService } }
+interface Sessions {
+  create(request: { cwd: string, agentPreset?: string, reusable: (sessionId: string) => boolean }): Promise<{ sessionId: string } | string>
+  prompt(request: { requestId: string, sessionId: string, mode: 'queue', content: ReadonlyArray<{ type: 'text', text: string }> }): Promise<unknown>
+}
+
+declare module '@deepseek-ai/cordis' { interface Context { workdshIdentity: IdentityService, sessionController: Sessions } }
 export { applicationsManagementPath };
 
 const ok = <T>(value: T): ConnectionRpcResult<T> => ({ ok: true, value });
@@ -27,6 +33,20 @@ export function registerApplicationsConnection(ctx: Context, store: ApplicationS
           return Response.json(ok(await store.update(actor, payload.id, input(payload), Number(payload.expectedRevision))));
         }
         if (endpoint === 'duplicate' && typeof payload.id === 'string') return Response.json(ok(await store.duplicate(actor, payload.id)));
+        if (endpoint === 'launch' && typeof payload.id === 'string' && typeof payload.cwd === 'string') {
+          const application = store.get(actor, payload.id);
+          if (!application.prompt.trim()) throw new Error('applications/invalid-prompt');
+          if (!payload.cwd.startsWith('/') || payload.cwd.length > 4096) throw new Error('applications/invalid-cwd');
+          const created = await ctx.sessionController.create({
+            cwd: payload.cwd, reusable: () => false,
+            ...(application.presetId === null ? {} : { agentPreset: application.presetId }),
+          });
+          const sessionId = typeof created === 'string' ? created : String(created.sessionId);
+          if (!sessionId || sessionId === 'undefined') throw new Error('applications/internal');
+          await ctx.sessionController.prompt({ requestId: `application-${randomUUID()}`, sessionId, mode: 'queue',
+            content: [{ type: 'text', text: application.prompt }] });
+          return Response.json(ok({ sessionId }));
+        }
         if (endpoint === 'remove' && typeof payload.id === 'string' && Number.isInteger(payload.expectedRevision)) {
           await store.remove(actor, payload.id, Number(payload.expectedRevision));
           return Response.json(ok({ removed: true }));
@@ -39,6 +59,7 @@ export function registerApplicationsConnection(ctx: Context, store: ApplicationS
           'applications/invalid-name': '应用名称无效。', 'applications/invalid-description': '应用说明无效。',
           'applications/invalid-preset': '专家预设无效。', 'applications/invalid-skills': '技能引用无效。',
           'applications/invalid-connectors': '连接器引用无效。', 'applications/invalid-prompt': '默认提示无效。',
+          'applications/invalid-cwd': '工作目录必须是绝对路径。',
         };
         return Response.json(fail(code, known[code] ?? '应用操作失败。'),
           { status: code === 'applications/revision-conflict' ? 409 : code === 'applications/internal' ? 500 : 400 });

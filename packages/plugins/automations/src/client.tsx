@@ -20,7 +20,7 @@ function Automations(_props: PropsRuntime<'settings.section'>) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState({ name: '', everyMinutes: 60, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', prompt: '' });
+  const [draft, setDraft] = useState({ name: '', everyMinutes: 60, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', cwd: '', prompt: '' });
   const call = useCallback(async (endpoint: string, payload: Record<string, unknown> = {}) => {
     const response = await fetch(automationsManagementPath, {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
@@ -58,8 +58,9 @@ function Automations(_props: PropsRuntime<'settings.section'>) {
       <label>名称<input value={draft.name} maxLength={120} onChange={event => setDraft({ ...draft, name: event.target.value })} style={{ display: 'block', width: '100%', padding: 8, marginTop: 4 }} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>周期（分钟）<input type="number" min={1} max={525600} value={draft.everyMinutes} onChange={event => setDraft({ ...draft, everyMinutes: Number(event.target.value) })} style={{ display: 'block', width: '100%', padding: 8, marginTop: 4 }} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>时区<input value={draft.timeZone} onChange={event => setDraft({ ...draft, timeZone: event.target.value })} style={{ display: 'block', width: '100%', padding: 8, marginTop: 4 }} /></label>
+      <label style={{ display: 'block', marginTop: 10 }}>工作目录（绝对路径）<input value={draft.cwd} onChange={event => setDraft({ ...draft, cwd: event.target.value })} style={{ display: 'block', width: '100%', padding: 8, marginTop: 4 }} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>任务提示<textarea value={draft.prompt} maxLength={20000} rows={4} onChange={event => setDraft({ ...draft, prompt: event.target.value })} style={{ display: 'block', width: '100%', padding: 8, marginTop: 4 }} /></label>
-      <button type="button" style={{ ...button, marginTop: 12 }} disabled={busy || !draft.name.trim() || !draft.prompt.trim()} onClick={() => void create()}>创建</button>
+      <button type="button" style={{ ...button, marginTop: 12 }} disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !draft.cwd.trim()} onClick={() => void create()}>创建</button>
     </div>
     {(snapshot?.rules.length ?? 0) === 0 ? <p role="status">{snapshot ? '还没有周期任务。' : '正在读取自动化…'}</p>
       : snapshot?.rules.map(rule => <div key={rule.id} style={{ ...card, marginBottom: 12 }}>

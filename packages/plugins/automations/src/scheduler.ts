@@ -10,8 +10,7 @@ export interface AutomationRule {
   readonly everyMinutes: number
   readonly timeZone: string
   readonly prompt: string
-  readonly workspaceId?: string
-  readonly cwd?: string
+  readonly cwd: string
   readonly enabled: boolean
   readonly nextRunAt: number
   readonly createdAt: number
@@ -34,13 +33,12 @@ export interface RuleInput {
   readonly everyMinutes: number
   readonly timeZone: string
   readonly prompt: string
-  readonly workspaceId?: string
-  readonly cwd?: string
+  readonly cwd: string
   readonly enabled?: boolean
 }
 
 export interface AutomationsSessions {
-  create(request: { workspaceId?: string, cwd?: string }): Promise<string>
+  create(request: { cwd: string, reusable: (sessionId: string) => boolean }): Promise<{ sessionId: string } | string>
   prompt(request: { requestId: string, sessionId: string, mode: 'queue', content: ReadonlyArray<{ type: 'text', text: string }>, clientTimeZone?: string }): Promise<unknown>
 }
 
@@ -150,10 +148,9 @@ export class AutomationScheduler {
       const rule = this.state.rules.find(row => row.id === run.ruleId);
       if (!rule) continue;
       try {
-        const sessionId = await this.sessions.create({
-          ...(rule.workspaceId === undefined ? {} : { workspaceId: rule.workspaceId }),
-          ...(rule.cwd === undefined ? {} : { cwd: rule.cwd }),
-        });
+        const created = await this.sessions.create({ cwd: rule.cwd, reusable: () => false });
+        const sessionId = typeof created === 'string' ? created : String(created.sessionId);
+        if (!sessionId || sessionId === 'undefined') throw new Error('session controller returned no Session identity');
         await this.sessions.prompt({
           requestId: `automation-${run.id}`,
           sessionId,
@@ -193,12 +190,13 @@ function validate(input: RuleInput, now: number, id: string): AutomationRule {
   if (!prompt || prompt.length > MAX_PROMPT) throw new Error('automations/invalid-prompt');
   if (!Number.isInteger(input.everyMinutes) || input.everyMinutes < 1 || input.everyMinutes > 525_600) throw new Error('automations/invalid-interval');
   if (!validTimeZone(input.timeZone)) throw new Error('automations/invalid-time-zone');
+  const cwd = typeof input.cwd === 'string' && input.cwd.startsWith('/') && input.cwd.length <= 4096 ? input.cwd : '';
+  if (!cwd) throw new Error('automations/invalid-cwd');
   return Object.freeze({
     id, name, prompt,
     everyMinutes: input.everyMinutes,
     timeZone: input.timeZone,
-    ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
-    ...(input.cwd ? { cwd: input.cwd } : {}),
+    cwd,
     enabled: input.enabled ?? true,
     nextRunAt: now + input.everyMinutes * 60_000,
     createdAt: now,

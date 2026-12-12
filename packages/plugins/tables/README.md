@@ -14,6 +14,7 @@
 - schema 演进只允许追加字段，并要求表修订号匹配；删除/改名留待后续。
 - 行写入校验字段 ID 与类型；`updateRow` / `deleteRow` 要求行修订号，冲突返回 409。
 - 管理路由 `/api/workdsh-tables`（身份解析后按当前成员过滤）与设置页表格视图。
+- Agent 工具 `workdsh_tables_list` / `workdsh_tables_rows` 与页面共用同一个 `TableStore`（只读）。
 - Host 默认写入 `$DSH_HOME/workdsh/tables.json`，可用 `dataFile` 覆盖。
 
 ## 尚未完成

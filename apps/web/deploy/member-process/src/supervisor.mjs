@@ -362,6 +362,13 @@ export class MemberProcessSupervisor {
     this.#runtime = runtime;
   }
 
+  /** Account identifiers whose process is running now; used to re-verify them across an upgrade. */
+  runningAccountIds() {
+    return [...this.#entries.values()]
+      .filter(entry => isAlive(entry.child) || entry.refs > 0)
+      .map(entry => entry.layout.accountId);
+  }
+
   status() {
     return [...this.#entries.values()].map(entry => ({
       key: entry.layout.key,

@@ -14,7 +14,7 @@
 - 重启恢复：加载时把遗留的 `running` 标记为 `interrupted`；错过的周期直接跳到下一个未来周期，不补跑成风暴。
 - 取消：`cancelRun` 把进行中的记录标记为 `cancelled`，之后即使已接受的 prompt 返回也不改写；`setEnabled` 停用规则。
 - 时区：规则校验 IANA 时区，并在提交官方 prompt 时作为 `clientTimeZone` 传入。
-- 执行：调用官方 `sessionController.create` + `prompt`（`mode: 'queue'`），记录 sessionId 或错误。
+- 执行：调用官方 `sessionController.create`（需要绝对工作目录，`reusable: () => false`）+ `prompt`（`mode: 'queue'`），记录 sessionId 或错误。
 
 ## 尚未完成
 

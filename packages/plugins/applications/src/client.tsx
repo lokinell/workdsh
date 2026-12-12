@@ -17,7 +17,7 @@ const muted = { color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.7 };
 const card = { padding: 20, borderRadius: 14, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)' };
 const button = { padding: '7px 12px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', color: 'inherit', font: 'inherit', cursor: 'pointer' };
 const input = { width: '100%', padding: 8, marginTop: 4 };
-const empty = { name: '', description: '', presetId: '', skillIds: '', connectorIds: '', prompt: '' };
+const empty = { name: '', description: '', presetId: '', skillIds: '', connectorIds: '', prompt: '', cwd: '' };
 
 function Applications(_props: PropsRuntime<'settings.section'>) {
   const [applications, setApplications] = useState<Application[]>();
@@ -44,7 +44,7 @@ function Applications(_props: PropsRuntime<'settings.section'>) {
   }, [call, selected?.id]);
   const open = (application: Application) => {
     setSelected(application);
-    setDraft({ name: application.name, description: application.description, presetId: application.presetId ?? '',
+    setDraft({ name: application.name, description: application.description, presetId: application.presetId ?? '', cwd: draft.cwd,
       skillIds: application.skillIds.join(', '), connectorIds: application.connectorIds.join(', '), prompt: application.prompt });
   };
   useEffect(() => { void load() }, []);
@@ -78,12 +78,14 @@ function Applications(_props: PropsRuntime<'settings.section'>) {
       <label style={{ display: 'block', marginTop: 10 }}>技能 ID（逗号分隔）<input value={draft.skillIds} onChange={event => setDraft({ ...draft, skillIds: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>连接器 ID（逗号分隔）<input value={draft.connectorIds} onChange={event => setDraft({ ...draft, connectorIds: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>默认提示<textarea value={draft.prompt} rows={4} maxLength={20000} onChange={event => setDraft({ ...draft, prompt: event.target.value })} style={input} /></label>
+      <label style={{ display: 'block', marginTop: 10 }}>启动工作目录（绝对路径）<input value={draft.cwd} onChange={event => setDraft({ ...draft, cwd: event.target.value })} style={input} /></label>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button type="button" style={button} disabled={busy || !draft.name.trim()} onClick={() => void save()}>{selected ? '保存' : '创建'}</button>
         {selected && <button type="button" style={button} disabled={busy} onClick={() => void act('duplicate', { id: selected.id })}>复制</button>}
+        {selected && <button type="button" style={button} disabled={busy || !draft.prompt.trim() || !draft.cwd.trim()} onClick={() => void act('launch', { id: selected.id, cwd: draft.cwd })}>启动</button>}
         {selected && <button type="button" style={button} disabled={busy} onClick={() => { if (window.confirm('删除这个应用？已创建的会话不受影响。')) void act('remove', { id: selected.id, expectedRevision: selected.revision }) }}>删除</button>}
       </div>
-      {selected && <p style={muted}>修订 {selected.revision}。启动应用尚未接入；当前只维护组合定义。</p>}
+      {selected && <p style={muted}>修订 {selected.revision}。启动会用专家预设新建会话并提交默认提示。</p>}
     </div>
   </section>;
 }

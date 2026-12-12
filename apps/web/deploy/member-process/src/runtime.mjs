@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fail } from './errors.mjs';
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const REVISION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const RELEASE_MANIFEST = 'node_modules/@deepseek-ai/dsh/package.json';
 
 function inside(parent, child) {
@@ -39,9 +40,9 @@ export function assertVersionAlignment(lock, { webDependency, upstreamVersion, c
   return lock.dshVersion;
 }
 
-export function releaseDirectory(runtimeRoot, version) {
-  if (!VERSION_PATTERN.test(version)) fail('runtime/version', 'Invalid release version');
-  return join(resolve(runtimeRoot), 'releases', version);
+export function releaseDirectory(runtimeRoot, revision) {
+  if (typeof revision !== 'string' || !REVISION_PATTERN.test(revision)) fail('runtime/revision', 'Invalid release revision');
+  return join(resolve(runtimeRoot), 'releases', revision);
 }
 
 export function readCurrentRelease(runtimeRoot) {
@@ -53,7 +54,7 @@ export function readCurrentRelease(runtimeRoot) {
   } catch (error) {
     fail('runtime/state', 'Cannot read current.json', { cause: error });
   }
-  if (typeof value?.version !== 'string' || !VERSION_PATTERN.test(value.version)) fail('runtime/state', 'Invalid current.json');
+  if (typeof value?.revision !== 'string' || !REVISION_PATTERN.test(value.revision)) fail('runtime/state', 'Invalid current.json');
   return value;
 }
 
@@ -65,13 +66,28 @@ export function writeCurrentRelease(runtimeRoot, state) {
   renameSync(temporary, path);
 }
 
+function readReleaseDescriptor(root) {
+  const path = join(root, 'release.json');
+  if (!existsSync(path)) return undefined;
+  let value;
+  try {
+    value = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    fail('runtime/release', 'Cannot read release.json', { cause: error });
+  }
+  if (!value || typeof value !== 'object') fail('runtime/release', 'Invalid release descriptor');
+  return value;
+}
+
 /**
- * Resolves one immutable release. A release outside the runtime root, a version
- * mismatch or a missing launcher fails closed; nothing is repaired in place.
+ * Resolves one immutable release revision. DSH versions are pinned across the
+ * image: an upgrade switches revisions, never the official version. A release
+ * outside the runtime root, a version mismatch or a missing launcher fails
+ * closed; nothing is repaired in place.
  */
-export function resolveRelease(runtimeRoot, lock, version = readCurrentRelease(runtimeRoot)?.version) {
-  if (typeof version !== 'string') fail('runtime/state', 'No active release is recorded');
-  const root = releaseDirectory(runtimeRoot, version);
+export function resolveRelease(runtimeRoot, lock, revision = readCurrentRelease(runtimeRoot)?.revision) {
+  if (typeof revision !== 'string') fail('runtime/state', 'No active release is recorded');
+  const root = releaseDirectory(runtimeRoot, revision);
   if (!existsSync(root)) fail('runtime/release', 'Release directory is missing');
   const releasesRoot = join(resolve(runtimeRoot), 'releases');
   if (!inside(realpathSync(releasesRoot), realpathSync(root))) fail('runtime/release', 'Release escapes the runtime root');
@@ -84,10 +100,16 @@ export function resolveRelease(runtimeRoot, lock, version = readCurrentRelease(r
     fail('runtime/release', 'Cannot read the official DSH manifest', { cause: error });
   }
   if (manifest.version !== lock.dshVersion) fail('runtime/version', 'Release version does not match the runtime lock');
-  const launcher = join(root, lock.launcher);
-  if (!existsSync(launcher) || !statSync(launcher).isFile()) fail('runtime/release', 'Release launcher is missing');
+  const descriptor = readReleaseDescriptor(root);
+  if (descriptor) {
+    if (descriptor.revision !== revision) fail('runtime/release', 'Release descriptor names a different revision');
+    if (descriptor.dshVersion !== manifest.version) fail('runtime/version', 'Release descriptor version does not match its manifest');
+    if (descriptor.profile !== lock.profile) fail('runtime/release', 'Release profile does not match the runtime lock');
+  }
+  const launcher = join(root, descriptor?.launcher ?? lock.launcher);
+  if (isAbsolute(descriptor?.launcher ?? '') || !existsSync(launcher) || !statSync(launcher).isFile()) fail('runtime/release', 'Release launcher is missing');
   if (!inside(realpathSync(root), realpathSync(launcher))) fail('runtime/release', 'Launcher escapes the release');
-  return Object.freeze({ version, root, launcher, profile: lock.profile });
+  return Object.freeze({ revision, version: manifest.version, root, launcher, profile: lock.profile });
 }
 
 /** The shared runtime must not be writable by the service account. */
@@ -107,7 +129,8 @@ export function assertReadOnlyRuntime(release) {
 export function markReleaseReadOnly(release) {
   for (const entry of readdirSync(release.root, { recursive: true, withFileTypes: true })) {
     const path = join(entry.parentPath ?? entry.path, entry.name);
-    chmodSync(path, entry.isDirectory() ? 0o555 : 0o444);
+    if (entry.isDirectory()) chmodSync(path, 0o555);
+    else chmodSync(path, statSync(path).mode & 0o111 ? 0o555 : 0o444);
   }
   chmodSync(release.root, 0o555);
   return release;

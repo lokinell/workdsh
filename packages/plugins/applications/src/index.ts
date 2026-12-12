@@ -4,7 +4,7 @@ import { ApplicationStore } from './store.js';
 import { registerApplicationsConnection } from './management.js';
 
 export const name = 'workdsh-plugin-applications';
-export const inject = ['connection', 'workdshIdentity'];
+export const inject = ['connection', 'workdshIdentity', 'sessionController'];
 export interface ApplicationsOptions { readonly dataFile?: string }
 
 export async function apply(ctx: Context, options: ApplicationsOptions = {}): Promise<void> {
