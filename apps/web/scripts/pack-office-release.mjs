@@ -1,5 +1,5 @@
 import {execFileSync} from "node:child_process";
-import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile, glob} from "node:fs/promises";
 import {resolve, join} from "node:path";
 import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
@@ -15,7 +15,10 @@ execFileSync(process.execPath, [join(root, "scripts/build-office.mjs")], {cwd: r
 const review = JSON.parse(await readFile(join(plugin, "dist/license-review.json"), "utf8"));
 const bundled = JSON.parse(await readFile(join(plugin, "dist/bundled-dependencies.json"), "utf8"));
 if (!Array.isArray(review.missingLicenseTexts) || !Array.isArray(bundled)) throw Error("Invalid Office license inventory");
-const undeclaredLicenses = bundled.filter(packageInfo => !packageInfo.license);
+// A published archive must carry a license text for every dependency it bundles.
+if (review.missingLicenseTexts.length)
+  throw Error(`Office license coverage incomplete; release blocked: ${review.missingLicenseTexts.map(({ name, version }) => `${name}@${version}`).join(", ")}`);
+const undeclaredLicenses = bundled.filter(packageInfo => packageInfo.declaredLicense === null);
 const stage = await mkdtemp(join(destination, "package-"));
 const manifest = JSON.parse(await readFile(join(plugin, "package.json"), "utf8"));
 delete manifest.devDependencies;
@@ -23,7 +26,13 @@ delete manifest.scripts;
 manifest.description = "Independent Harness plugin: browser Office working copies and native PPTX templates (alpha preview)";
 manifest.workdshRelease = {scope: "office-browser-preview", wordOnly: false, formats: ["docx", "pptx", "xlsx", "csv", "pdf", "html"]};
 await writeFile(join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
-for (const file of manifest.files) await cp(join(plugin, file), join(stage, file), {recursive: true});
+for (const file of manifest.files) {
+  if (!file.includes("*")) { await cp(join(plugin, file), join(stage, file), {recursive: true}); continue; }
+  for await (const match of glob(file, {cwd: plugin})) {
+    await mkdir(join(stage, match, ".."), {recursive: true});
+    await cp(join(plugin, match), join(stage, match), {recursive: true});
+  }
+}
 execFileSync("corepack", ["pnpm", "pack", "--pack-destination", destination], {cwd: stage, stdio: "inherit"});
 const filename = `${manifest.name}-${manifest.version}.tgz`;
 const bytes = await readFile(join(destination, filename));
@@ -39,13 +48,14 @@ await writeFile(join(destination, "release-manifest.json"), JSON.stringify({
   bytes: bytes.length,
   licenseTextsComplete: review.missingLicenseTexts.length === 0,
   missingLicenseTexts: review.missingLicenseTexts,
-  dependenciesWithoutDeclaredLicense: undeclaredLicenses.map(({name, version}) => ({name, version})),
+  dependenciesWithoutDeclaredLicense: undeclaredLicenses.map(({ name, version, license }) => ({ name, version, verifiedLicense: license })),
+  verifiedUpstreamLicenses: review.collectedFromUpstream,
   bundledDependencyCount: bundled.length,
   bundledLicenses: [...new Set(bundled.map(packageInfo => packageInfo.license ?? "UNDECLARED"))].sort(),
   limitations: [
     "Alpha preview: format-specific fidelity and editing limits remain documented in packages/plugins/office/README.md",
     "PPTX template import preserves supported master/layout/theme/media structures, but arbitrary complex-object fidelity is not fully accepted",
-    `${review.missingLicenseTexts.length} bundled dependency versions currently lack collected license text; declared metadata and repository references remain recorded for review`,
+    `${review.collectedFromUpstream.length} dependency texts are collected from the reviewed upstream source because the published tarball omits a license file; each source is listed in verifiedUpstreamLicenses`,
     "Real-model end-to-end generation and multi-platform acceptance remain incomplete",
   ],
 }, null, 2) + "\n");

@@ -57,6 +57,7 @@
     "test:runtime-isolated": "corepack pnpm --filter workdsh-provider-runtime-isolated test",
     "test:tabular": "corepack pnpm --filter workdsh-tabular test",
     "test:office:save": "node --test ../../packages/plugins/office/tests/*.test.mjs",
+    "check:office:licenses": "node scripts/check-office-licenses.mjs && node --test tests/integration/office-licenses.test.mjs",
     "test:workbenches": "node --test ../../packages/plugins/workbenches/tests/*.test.mjs",
     "test:quality-analysis": "node --test ../../packages/plugins/quality-analysis/tests/*.test.mjs"
   },

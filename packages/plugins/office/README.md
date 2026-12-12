@@ -52,7 +52,7 @@ corepack pnpm preview:install
 
 `node scripts/probe-office-live.mjs --real-model` 显式使用已配置 preview 模型进行隔离真实验收；临时凭据结束清理，不写入制品。默认探针仍不调用模型。
 
-`probe:office:live` 单独安装 Office 与显式治理依赖，通过官方 Tools 和浏览器验证三批提交、人工编辑及重载；不发真实模型请求。构建生成 `dist/THIRD-PARTY-LICENSES.txt`、`dist/bundled-dependencies.json` 和 `dist/license-review.json`。当前完整候选保留精确依赖清单与已收集许可文本；另有 10 个依赖版本尚未收集到随包许可文本，`@univerjs/telemetry@0.25.1` 的包元数据未声明许可证。两类缺项均进入发布清单，报告不会改写为通过。
+`probe:office:live` 单独安装 Office 与显式治理依赖，通过官方 Tools 和浏览器验证三批提交、人工编辑及重载；不发真实模型请求。构建生成 `dist/THIRD-PARTY-LICENSES.txt`、`dist/bundled-dependencies.json` 和 `dist/license-review.json`。当前完整候选已覆盖全部随包依赖：此前缺失的 10 个版本从上游仓库收集到许可文本，`@univerjs/telemetry@0.25.1` 按 npm 元数据与上游仓库确认为 Apache-2.0；`apps/web/scripts/check-office-licenses.mjs` 会在任一依赖缺少文本或 SPDX 标识时失败。
 
 
 ### U2/U3 原生文件交付与下载
@@ -109,7 +109,7 @@ DSH_HOME="$PWD/.test-runtime/preview" \
 
 ## 当前完整候选与历史 Word-only 分发
 
-运行 `corepack pnpm release:office:pack` 生成当前完整 Office tgz，包含构建产物、精确依赖清单、已收集许可文本和缺项报告。打包器不会再生成过时的 Word-only 变体，也不会因 10 项已知文本缺项伪装为“许可证完整”；`release-manifest.json` 会保留 `licenseTextsComplete: false` 及具体项目。alpha.1/alpha.2 的 Word-only 包仅是历史发布物。
+运行 `corepack pnpm release:office:pack` 生成当前完整 Office tgz，包含构建产物、精确依赖清单、完整许可文本与上游收集来源。打包器在任一随包依赖缺少许可文本时会直接失败；`release-manifest.json` 记录 `licenseTextsComplete: true`、`verifiedUpstreamLicenses` 以及清单本身未声明 SPDX 字段的依赖。alpha.1/alpha.2 的 Word-only 包仅是历史发布物。
 
 同一文档修订与内容产生稳定 DOCX 字节和路径。`content_export` 可传 `baseRevision`（来自 content_read）；文档已更新时拒绝旧修订导出。官方 bash 将完整临时文件独占链接到目标，已存在时核对摘要，不覆盖修改后的文件。写入回执丢失时同一修订重试可复用文件；交付失败/结果未知返回现有路径，先核对原生卡片再重试 present。取消后不继续交付。幂等文件不表示 present 卡片具备跨进程去重，跨 Host/执行世界迁移及掉电恢复尚未验收。
 

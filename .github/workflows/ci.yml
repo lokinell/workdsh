@@ -163,6 +163,9 @@ jobs:
       - name: Office original save channel tests
         working-directory: apps/web
         run: pnpm test:office:save
+      - name: Office bundled license coverage
+        working-directory: apps/web
+        run: pnpm check:office:licenses
       - name: Workbench management, development and source recovery tests
         working-directory: apps/web
         run: pnpm test:workbenches

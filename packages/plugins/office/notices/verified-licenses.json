@@ -1,0 +1,79 @@
+{
+  "reviewedAt": "2026-12-12",
+  "entries": [
+    {
+      "name": "@ai-sdk/provider-utils",
+      "versions": ["5.0.0", "5.0.28"],
+      "license": "Apache-2.0",
+      "file": "verified/ai-sdk-provider-utils-5.x-LICENSE",
+      "source": "https://raw.githubusercontent.com/vercel/ai/main/LICENSE + https://www.apache.org/licenses/LICENSE-2.0.txt",
+      "note": "The npm tarball ships no license file. Upstream publishes only the Apache-2.0 notice, so the canonical Apache-2.0 text is included together with that notice."
+    },
+    {
+      "name": "@nodable/entities",
+      "versions": ["3.0.0"],
+      "license": "MIT",
+      "file": "verified/nodable-entities-3.0.0-LICENSE",
+      "source": "https://raw.githubusercontent.com/nodable/val-parsers/main/LICENSE"
+    },
+    {
+      "name": "@pdf-lib/fontkit",
+      "versions": ["1.1.1"],
+      "license": "MIT",
+      "file": "verified/pdf-lib-fontkit-1.1.1-LICENSE",
+      "source": "https://github.com/Hopding/fontkit (README links the MIT license; no license file is published)",
+      "note": "The repository ships no license file and no copyright line. The canonical MIT text is included with the declared MIT license."
+    },
+    {
+      "name": "franc-min",
+      "versions": ["6.2.0"],
+      "license": "MIT",
+      "file": "verified/franc-6.2.0-LICENSE",
+      "source": "https://raw.githubusercontent.com/wooorm/franc/main/license"
+    },
+    {
+      "name": "ot-json1",
+      "versions": ["1.0.2"],
+      "license": "ISC",
+      "file": "verified/ot-json1-1.0.2-LICENSE",
+      "source": "https://github.com/ottypes/json1 (README license section; no license file is published)"
+    },
+    {
+      "name": "ot-text-unicode",
+      "versions": ["4.0.0"],
+      "license": "ISC",
+      "file": "verified/ot-text-unicode-4.0.0-LICENSE",
+      "source": "https://github.com/ottypes/text (README license section; no license file is published)",
+      "note": "The package manifest declares ISC while the shared upstream README publishes the MIT text. Both are permissive; the review records the mismatch and ships the published text."
+    },
+    {
+      "name": "pptx-viewer-mcp",
+      "versions": ["2.5.1"],
+      "license": "Apache-2.0",
+      "file": "verified/pptx-viewer-mcp-2.5.1-LICENSE",
+      "source": "https://raw.githubusercontent.com/ChristopherVR/pptx-viewer/main/LICENSE"
+    },
+    {
+      "name": "react-remove-scroll-bar",
+      "versions": ["2.3.8"],
+      "license": "MIT",
+      "file": "verified/react-remove-scroll-bar-2.3.8-LICENSE",
+      "source": "https://raw.githubusercontent.com/theKashey/react-remove-scroll-bar/master/LICENSE"
+    },
+    {
+      "name": "unicount",
+      "versions": ["1.1.0"],
+      "license": "ISC",
+      "file": "verified/unicount-1.1.0-LICENSE",
+      "source": "https://github.com/josephg/unicount (README license section; no license file is published)"
+    },
+    {
+      "name": "@univerjs/telemetry",
+      "versions": ["0.25.1"],
+      "license": "Apache-2.0",
+      "file": "verified/univer-telemetry-0.25.1-LICENSE",
+      "source": "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE + npm registry metadata",
+      "note": "The package manifest omits the license field; the npm registry metadata declares Apache-2.0 and the upstream repository ships the Apache-2.0 text."
+    }
+  ]
+}

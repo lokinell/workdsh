@@ -110,6 +110,19 @@ for (const result of [child, client, host])
   }
 const notices = [],
   missingLicenseTexts = [];
+// Packages whose published tarball omits a license file, each traced to a reviewed upstream source.
+const verifiedLicenses = JSON.parse(
+  await readFile(new URL("notices/verified-licenses.json", root), "utf8").catch(() => {
+    throw new Error(
+      "Office license verification manifest is missing: packages/plugins/office/notices/verified-licenses.json",
+    );
+  }),
+);
+const verifiedByPackage = new Map(
+  verifiedLicenses.entries.flatMap((entry) =>
+    entry.versions.map((version) => [`${entry.name}@${version}`, entry]),
+  ),
+);
 for (const [directory, pkg] of [...packages].sort((a, b) =>
   a[1].name.localeCompare(b[1].name),
 )) {
@@ -133,6 +146,11 @@ for (const [directory, pkg] of [...packages].sort((a, b) =>
     const license = readme.split("## License\n")[1];
     if (license?.includes("Permission is hereby granted") && license.includes("SOFTWARE.")) texts.push(license);
   }
+  const verified = verifiedByPackage.get(`${pkg.name}@${pkg.version}`);
+  if (!texts.some(Boolean) && verified)
+    texts.push(await readFile(new URL(`notices/${verified.file}`, root), "utf8"));
+  // A verified upstream license also fills a manifest that omits the SPDX field.
+  const license = typeof pkg.license === "string" ? pkg.license : verified?.license;
   if (!texts.some(Boolean)) {
     if (pkg.name.startsWith("@tiptap/"))
       throw new Error(`Missing new editor license: ${pkg.name}@${pkg.version}`);
@@ -147,7 +165,7 @@ for (const [directory, pkg] of [...packages].sort((a, b) =>
     );
   }
   notices.push(
-    `${pkg.name}@${pkg.version} — ${typeof pkg.license === "string" ? pkg.license : JSON.stringify(pkg.license)}\n${texts.join("\n")}`,
+    `${pkg.name}@${pkg.version} — ${license ?? JSON.stringify(pkg.license)}${license !== pkg.license ? " (verified upstream; the package manifest omits the field)" : ""}\n${texts.join("\n")}`,
   );
 }
 notices.push("Noto Sans SC (SIL Open Font License 1.1)\n"+await readFile(new URL("src/pdf/fonts/LICENSE",root),"utf8"));
@@ -158,18 +176,34 @@ await writeFile(
 await writeFile(
   new URL("dist/bundled-dependencies.json", root),
   JSON.stringify(
-    [...packages.values()].map((p) => ({
-      name: p.name,
-      version: p.version,
-      license: p.license,
-    })),
+    [...packages.values()].map((p) => {
+      const verified = verifiedByPackage.get(`${p.name}@${p.version}`);
+      const declaredLicense = typeof p.license === "string" ? p.license : null;
+      const license = declaredLicense ?? verified?.license ?? null;
+      return {
+        name: p.name,
+        version: p.version,
+        license,
+        declaredLicense,
+        licenseSource: declaredLicense || !verified ? null : verified.source,
+      };
+    }),
     null,
     2,
   ) + "\n",
 );
 await writeFile(
   new URL("dist/license-review.json", root),
-  JSON.stringify({ missingLicenseTexts }, null, 2) + "\n",
+  JSON.stringify(
+    {
+      missingLicenseTexts,
+      collectedFromUpstream: verifiedLicenses.entries
+        .filter((entry) => [...packages.values()].some((p) => p.name === entry.name && entry.versions.includes(p.version)))
+        .map((entry) => ({ name: entry.name, versions: entry.versions, license: entry.license, source: entry.source, note: entry.note ?? null })),
+    },
+    null,
+    2,
+  ) + "\n",
 );
 await writeFile(new URL("dist/release-scope.json", root), JSON.stringify({wordOnly, fileExtensions: wordOnly ? ["docx"] : ["docx", "xlsx", "pptx"]}, null, 2) + "\n");
 if (wordOnly && missingLicenseTexts.length) throw new Error("Word release has missing license texts; packaging is blocked.");

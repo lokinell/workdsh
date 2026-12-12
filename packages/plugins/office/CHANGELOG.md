@@ -1,3 +1,8 @@
+## 0.1.0-alpha.10 — Unreleased（2026-12-12）
+
+- 补齐随包许可清单：此前缺失的 10 个依赖版本从上游仓库收集许可文本，`@univerjs/telemetry@0.25.1` 按 npm 元数据与上游 LICENSE 确认为 Apache-2.0。
+- `release:office:pack` 在任一随包依赖缺少许可文本时失败；`license-review.json` 记录上游来源，发布清单输出 `verifiedUpstreamLicenses`。
+
 ## 0.1.0-alpha.9 — 2026-09-25
 
 - 将 Office 插件按官方 DSH 0.1.7-rc.2 的公开接口重新打包。
