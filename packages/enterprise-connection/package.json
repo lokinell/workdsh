@@ -1,6 +1,6 @@
 {
   "name": "workdsh-enterprise-connection",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "private": true,
   "type": "module",
   "description": "企业连接：安装后连接公司账号与协作，权限由后台登录验证",
@@ -34,12 +34,14 @@
   "dependencies": {
     "workdsh-provider-identity-enterprise": "0.1.0-alpha.3",
     "workdsh-plugin-enterprise-collaboration": "0.1.0-alpha.1",
-    "workdsh-plugin-usage": "0.1.0-alpha.1"
+    "workdsh-plugin-usage": "0.1.0-alpha.1",
+    "workdsh-plugin-model-policy": "0.1.0-alpha.1"
   },
   "bundledDependencies": [
     "workdsh-provider-identity-enterprise",
     "workdsh-plugin-enterprise-collaboration",
-    "workdsh-plugin-usage"
+    "workdsh-plugin-usage",
+    "workdsh-plugin-model-policy"
   ],
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

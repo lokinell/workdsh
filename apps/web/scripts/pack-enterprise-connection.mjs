@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {ex
 const source=resolve(import.meta.dirname,'../../../packages/enterprise-connection');
 const output=resolve(process.argv[2]??'/private/tmp/workdsh-enterprise-delivery');mkdirSync(output,{recursive:true});
 const stage=mkdtempSync(join(tmpdir(),'enterprise-delivery-'));cpSync(source,stage,{recursive:true,filter:p=>!p.includes('/node_modules')});
-const packages={'workdsh-provider-identity-enterprise':'../../../packages/providers/identity-enterprise','workdsh-plugin-enterprise-collaboration':'../../../packages/plugins/enterprise-collaboration','workdsh-plugin-usage':'../../../packages/plugins/usage'};
+const packages={'workdsh-provider-identity-enterprise':'../../../packages/providers/identity-enterprise','workdsh-plugin-enterprise-collaboration':'../../../packages/plugins/enterprise-collaboration','workdsh-plugin-usage':'../../../packages/plugins/usage','workdsh-plugin-model-policy':'../../../packages/plugins/model-policy'};
 for(const [name,path] of Object.entries(packages)){
  execFileSync('corepack',['pnpm','--filter',name,'build'],{cwd:resolve(import.meta.dirname,'..'),stdio:'pipe'});
  const directory=resolve(import.meta.dirname,path);const pkg=JSON.parse(readFileSync(join(directory,'package.json'),'utf8'));

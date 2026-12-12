@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const execute=promisify(execFile);
-export const enterprisePluginNames=['workdsh-provider-identity-enterprise','workdsh-plugin-enterprise-collaboration','workdsh-plugin-usage'] as const;
+export const enterprisePluginNames=['workdsh-provider-identity-enterprise','workdsh-plugin-enterprise-collaboration','workdsh-plugin-usage','workdsh-plugin-model-policy'] as const;
 export function installedEnterprisePlugins(profile:string,version:string):string[]{
  if(!existsSync(join(profile,'package.json')))return [];
  const manifest=JSON.parse(readFileSync(join(profile,'package.json'),'utf8'));

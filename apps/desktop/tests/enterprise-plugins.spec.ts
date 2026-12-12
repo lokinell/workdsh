@@ -20,10 +20,10 @@ it('discovers all bundled enterprise plugins only while their connection package
  try{
   writeFileSync(join(root,'package.json'),JSON.stringify({dependencies:{'workdsh-enterprise-connection':'file:./enterprise.tgz'}}));
   const bundle=join(root,'node_modules','workdsh-enterprise-connection');mkdirSync(bundle,{recursive:true});writeFileSync(join(bundle,'package.json'),'{}');
-  for(const name of ['workdsh-provider-identity-enterprise','workdsh-plugin-enterprise-collaboration','workdsh-plugin-usage']){
+  for(const name of ['workdsh-provider-identity-enterprise','workdsh-plugin-enterprise-collaboration','workdsh-plugin-usage','workdsh-plugin-model-policy']){
    const directory=join(bundle,'node_modules',name);mkdirSync(directory,{recursive:true});writeFileSync(join(directory,'package.json'),JSON.stringify({name,exports:{'./desktop':'./dist/desktop.js'},peerDependencies:{'@deepseek-ai/dsh':'0.2.0-rc.2'}}));
   }
-  expect(installedEnterprisePlugins(root,'0.2.0-rc.2')).toHaveLength(3);
+  expect(installedEnterprisePlugins(root,'0.2.0-rc.2')).toHaveLength(4);
   writeFileSync(join(root,'package.json'),'{}');expect(installedEnterprisePlugins(root,'0.2.0-rc.2')).toEqual([]);
  }finally{rmSync(root,{recursive:true,force:true})}
 });

@@ -122,6 +122,13 @@ export class DesktopAuthority {
     await this.account(signal);
     return value as T;
   }
+  /** The organization's enforced model allow-list, as seen by the fixed member. */
+  async modelPolicy<T = unknown>(signal?: AbortSignal): Promise<T> {
+    await this.account(signal);
+    const value = await this.request('/api/member/model-policy', 'GET', undefined, signal);
+    await this.account(signal);
+    return value as T;
+  }
   async collaborationBinding(signal?: AbortSignal): Promise<{url:string;authorization:string}> {
     await this.account(signal);
     const binding = await this.credentials();

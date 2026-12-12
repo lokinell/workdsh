@@ -288,7 +288,7 @@
   {
     "path": "../../packages/plugins/model-policy",
     "title": "企业模型策略",
-    "status": "planned",
+    "status": "in_progress",
     "directories": [
       "src/domain",
       "src/services",
@@ -301,7 +301,8 @@
     ],
     "requirements": [
       "R14"
-    ]
+    ],
+    "moduleVersion": "0.1"
   },
   {
     "path": "../../packages/plugins/usage",
