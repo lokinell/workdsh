@@ -10,5 +10,6 @@ export interface TablesOptions { readonly dataFile?: string }
 export async function apply(ctx: Context, options: TablesOptions = {}): Promise<void> {
   const dataFile = options.dataFile ?? join(process.env.DSH_HOME ?? process.cwd(), 'workdsh', 'tables.json');
   const store = await TableStore.open(dataFile);
+  ctx.provide('workdshTables', store);
   registerTablesConnection(ctx, store);
 }

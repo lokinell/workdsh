@@ -385,7 +385,7 @@
   {
     "path": "../../packages/plugins/pages",
     "title": "业务页面",
-    "status": "planned",
+    "status": "in_progress",
     "directories": [
       "src/domain",
       "src/services",
@@ -398,7 +398,8 @@
     ],
     "requirements": [
       "R14"
-    ]
+    ],
+    "moduleVersion": "0.1"
   },
   {
     "path": "../../packages/providers/browser-session",
