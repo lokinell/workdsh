@@ -32,11 +32,12 @@ test('account switch, revoked membership, run denial and cancellation prevent as
 
  test('associated expert candidate uses existing native events and rechecks after inspection',async()=>{
   const f=fixture();const association=await verify(f.ctx,view,f.creation,async()=>{});let inspected=0;
-  f.services.sessionController={inspect:async id=>{assert.equal(id,association.sessionId);inspected++;return {events:[{seq:0,type:'turn/start',data:{turn:1}},{seq:1,type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text:'专家核查意见'}]}}},{seq:2,type:'turn/end',data:{turn:1,reason:{kind:'completed'}}}]}}};
+  f.services.sessionController={list:async()=>({items:[]}),events:async()=>{throw Error('must-not-read')}};
+  f.services.workdshSessionAccess={inspect:async id=>{assert.equal(id,association.sessionId);inspected++;return {events:[{seq:0,type:'turn/start',data:{turn:1}},{seq:1,type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text:'专家核查意见'}]}}},{seq:2,type:'turn/end',data:{turn:1,reason:{kind:'completed'}}}]}}};
   const result=await read(f.ctx,association,async()=>{});assert.equal(result.candidate.text,'专家核查意见');assert.equal(result.candidate.runId,view.runId);assert.equal(inspected,1);
-  f.services.sessionController.inspect=async()=>{f.revoke();return {events:[]}};
+  f.services.workdshSessionAccess.inspect=async()=>{f.revoke();return {events:[]}};
   await assert.rejects(read(f.ctx,association,async()=>{}),/access-denied/);
-  const g=fixture();g.services.sessionController={inspect:async()=>{throw Error('must-not-read')}};const profile=g.services.workdshIdentity.profile;
+  const g=fixture();g.services.sessionController={list:async()=>({items:[]}),events:async()=>{throw Error('must-not-read')}};const profile=g.services.workdshIdentity.profile;
   g.services.workdshIdentity.profile=()=>({...profile(),organization:{id:'org',kind:'enterprise'}});
   await assert.rejects(read(g.ctx,association,async()=>{}),/session-unavailable/);
  });

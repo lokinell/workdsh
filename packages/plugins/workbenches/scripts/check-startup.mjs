@@ -78,7 +78,7 @@ async function worker(directory,home){
   const hostSha256=createHash('sha256').update(await readFile(path)).digest('hex');
   const cordisRequire=resolvers.get('@deepseek-ai/cordis')??require;
   const cordisVersion=JSON.parse(await readFile(cordisRequire.resolve('@deepseek-ai/cordis/package.json'),'utf8')).version;
-  if(cordisVersion!=='4.0.5')throw Error('workbench/startup-unsupported-cordis');
+  if(cordisVersion!=='4.1.0')throw Error('workbench/startup-unsupported-cordis');
   const {Context}=await import(pathToFileURL(cordisRequire.resolve('@deepseek-ai/cordis')).href);
   ctx=new Context();let registered=false;
   ctx.provide('workdshWorkbenchRegistration',{async registerManaged(caller,declaration,page){

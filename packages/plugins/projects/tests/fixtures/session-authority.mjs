@@ -24,10 +24,14 @@ export function provideSessionAuthority(ctx, actor, options = {}) {
     },
   });
   ctx.provide('sessionController', {
-    inspect: async (sessionId, signal) => {
-      signal?.throwIfAborted(); inspections.push(sessionId);
-      if (!sessions.has(sessionId)) throw new Error('session/not-found');
-      return { sessionId };
+    list: async (_request, signal) => {
+      signal?.throwIfAborted();
+      return { items: [...sessions].map(sessionId => ({ sessionId })) };
+    },
+    events: async (request, signal) => {
+      signal?.throwIfAborted(); inspections.push(String(request.address.sessionId));
+      if (!sessions.has(String(request.address.sessionId))) throw new Error('session/not-found');
+      return { records: [], hasMore: false };
     },
   });
   return { sessions, owners, inspections };

@@ -30,7 +30,7 @@ async function fixture(t,kind='personal'){
  const services={workdshIdentity:{resolve:async()=>actor,profile:()=>({principalId:principal,resolvedBy:'identity',organization:{id:'org',kind}}),membership:()=>({state:'active'})},workdshAccess:{sessionOwner:id=>owners.get(id),bindSession:async(actor,{sessionId,workspaceId})=>{const owner={ownerPrincipalId:actor.principalId,organizationId:actor.organizationId,...workspaceId?{workspaceId}:{}};const prior=owners.get(sessionId);if(prior){assert.deepEqual(prior,owner);return prior;}owners.set(sessionId,owner);return owner;}},
  workspaceRegistry:native.workspaceRegistry,
  workspaceController:{async create({path}){const prior=native.workspaceRegistry.list().find(w=>w.path===path),workspace=await native.workspaceRegistry.create(path);return {workspace:{workspaceId:workspace.id,path:workspace.path},created:!prior};}},
- sessionController:{async create({sessionId,workspaceId}){creates++;const workspace=native.workspaceRegistry.get(workspaceId);assert.ok(workspace,'native creation requires a real registered Workspace');const prior=sessions.get(sessionId);if(prior)assert.equal(prior.meta.cwd,workspace.path,'native Session immutable cwd');else sessions.set(sessionId,{meta:{id:sessionId,cwd:workspace.path},events:[]});await workspace.attachSession(sessionId);return {sessionId};},async inspect(sessionId){const value=sessions.get(sessionId);if(!value)throw Error('fixture/session-not-found');return structuredClone(value);}}};
+ sessionController:{async create({sessionId,workspaceId}){creates++;const workspace=native.workspaceRegistry.get(workspaceId);assert.ok(workspace,'native creation requires a real registered Workspace');const prior=sessions.get(sessionId);if(prior)assert.equal(prior.meta.cwd,workspace.path,'native Session immutable cwd');else sessions.set(sessionId,{meta:{id:sessionId,cwd:workspace.path},events:[]});await workspace.attachSession(sessionId);return {sessionId};},async inspect(sessionId){const value=sessions.get(sessionId);if(!value)throw Error('fixture/session-not-found');return structuredClone(value);},async list(){return {items:[...sessions].map(([sessionId,value])=>({sessionId,cwd:value.meta.cwd}))};},async events({address}){const value=sessions.get(String(address.sessionId));if(!value)throw Error('fixture/session-not-found');return {records:value.events.map(event=>({event})),hasMore:false};}}};
  const ctx={get:key=>services[key],fiber:{assertActive(){}}};roots.set(ctx,root);
  return {ctx,native,root,actor,services,owners,sessions,creates:()=>creates,switchAccount:()=>{principal='other';}};
 }
@@ -71,7 +71,7 @@ test('Host directory relocation preserves the owned Session header and history w
  assert.deepEqual(reopened,first);assert.deepEqual(f.sessions.get(first.sessionId),before);
  assert.equal(await realpath(session.meta.cwd),moved);
  const foreign=join(f.root,'foreign');await mkdir(foreign);
- f.services.sessionController.inspect=async()=>({meta:{cwd:foreign}});
+ f.services.sessionController.list=async()=>({items:[{sessionId:first.sessionId,cwd:foreign}]});
  await assert.rejects(ensure(f.ctx,view,async()=>{}),/workspace-conflict/);
 });
 test('continuation refuses a changed exact basis or stale reverse lookup instead of returning another Session',async t=>{
@@ -105,9 +105,9 @@ test('failed run authorization prevents creation',async t=>{const f=await fixtur
 
 test('interpretation reads existing owned native history without another create or Agent resume',async t=>{
  const f=await fixture(t);const receipt=await ensure(f.ctx,view,async()=>{});const creates=f.creates();
- f.services.sessionController.inspect=async id=>{assert.equal(id,receipt.sessionId);return {events:[{seq:0,type:'turn/start',data:{turn:1}},{seq:1,type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text:'核查抽样记录。'}]}}},{seq:2,type:'turn/end',data:{turn:1,reason:{kind:'completed'}}}]};};
+ f.sessions.get(receipt.sessionId).events=[{seq:0,type:'turn/start',data:{turn:1}},{seq:1,type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text:'核查抽样记录。'}]}}},{seq:2,type:'turn/end',data:{turn:1,reason:{kind:'completed'}}}];
  const candidate=await readInterpretation(f.ctx,view,async()=>{});assert.equal(candidate.text,'核查抽样记录。');assert.equal(candidate.sessionId,receipt.sessionId);assert.equal(f.creates(),creates);
- f.services.sessionController.inspect=async()=>{f.switchAccount();return {events:[]};};
+ f.services.sessionController.events=async()=>{f.switchAccount();return {records:[],hasMore:false}};
  await assert.rejects(readInterpretation(f.ctx,view,async()=>{}),/access-denied/);
 });
 test('interpretation cannot adopt unowned Session or bypass enterprise inspector',async t=>{
@@ -134,9 +134,10 @@ test('legacy repair cannot attach a foreign owned Session, misrepresent its cwd,
  f.sessions.set(sessionId,{meta:{id:sessionId,cwd},events:[]});f.owners.set(sessionId,{organizationId:'org',ownerPrincipalId:'other'});
  await assert.rejects(ensure(f.ctx,view,async()=>{}),/access-denied/);assert.equal(f.native.workspaceRegistry.list().length,0);
  f.owners.set(sessionId,{organizationId:'org',ownerPrincipalId:'member'});
- f.services.sessionController.inspect=async()=>({meta:{cwd:wrong}});
+ f.services.sessionController.list=async()=>({items:[{sessionId,cwd:wrong}]});
  await assert.rejects(ensure(f.ctx,view,async()=>{}),/cannot attach/);assert.equal(f.native.workspaceRegistry.list().some(workspace=>workspace.sessionIds.includes(sessionId)),false);
- f.services.sessionController.inspect=async()=>{f.switchAccount();return {meta:{cwd}};};
+ f.services.sessionController.list=async()=>({items:[{sessionId,cwd}]});
+ f.services.sessionController.events=async()=>{f.switchAccount();return {records:[],hasMore:false};};
  await assert.rejects(ensure(f.ctx,view,async()=>{}),/access-denied/);assert.equal(f.creates(),0);
 });
 

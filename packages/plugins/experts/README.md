@@ -1,6 +1,6 @@
 # WorkDSH 专家插件 / Experts plugin
 
-一个插件管理多个专家与专家团配置。当前源码候选为 `workdsh-plugin-experts@0.1.0-alpha.8`，精确锁定 **DeepSeek Harness 0.2.0-rc.2 / Cordis 4.0.4**；实际构建、安装与运行范围见[验收要求](../../../apps/web/docs/ACCEPTANCE.md)，旧探针和已发布安装包不能证明本轮候选已验收。
+一个插件管理多个专家与专家团配置。当前源码候选为 `workdsh-plugin-experts@0.1.0-alpha.8`，精确锁定 **DeepSeek Harness 0.2.2-rc.5 / Cordis 4.1.0**；实际构建、安装与运行范围见[验收要求](../../../apps/web/docs/ACCEPTANCE.md)，旧探针和已发布安装包不能证明本轮候选已验收。
 
 WorkDSH manages authored expert assets and immutable revisions. Team execution, messaging, tasks and the Web team panel use the official DSH Agent Teams plugins.
 
@@ -15,15 +15,15 @@ WorkDSH manages authored expert assets and immutable revisions. Team execution, 
 
 ## 官方装配
 
-本包的 `cordis.patch.yml` 装配三个精确锁定的官方插件：
+DSH 0.2.2 的基础与 Web 组合已装配以下官方 Team 插件；本包的 `cordis.patch.yml` 不再重复插入，只停用旧 `subagent` 工具：
 
 | 插件 | 职责 |
 | --- | --- |
-| `@deepseek-ai/dsh-experimental-agent-team` | 成员、消息、共享任务、持久化恢复 |
-| `@deepseek-ai/dsh-experimental-tool-agent-team` | 官方九项团队工具 |
-| `@deepseek-ai/dsh-experimental-client-ui-agent-team` | 官方成员与共享任务面板 |
+| `@deepseek-ai/dsh-agent-team` | 成员、消息、共享任务、持久化恢复 |
+| `@deepseek-ai/dsh-tool-agent-team` | 官方九项团队工具 |
+| `@deepseek-ai/dsh-client-ui-agent-team` | 官方成员与共享任务面板 |
 
-启用 Team 时，按官方 Profile 组合停用旧 `subagent`、`subagent_fork` 及旧控制工具。默认成员创建上限为 16。九项工具为 `spawn_teammate`、`send_message`、`list_agents`、`wait_agent`、`interrupt_agent`、`team_task_create`、`team_task_list`、`team_task_get`、`team_task_update`。
+启用 Team 时，按官方 Profile 组合停用旧 `subagent`、`subagent_fork` 及旧控制工具。成员与任务上限由官方 Team 配置管理。九项工具为 `spawn_teammate`、`send_message`、`list_agents`、`wait_agent`、`interrupt_agent`、`team_task_create`、`team_task_list`、`team_task_get`、`team_task_update`。
 
 WorkDSH 的必需组合仍包含 identity-local、audit、access、skills、experts；可选 bundle 提供工作台导航，activity 仅显示个人工作动态。各包通过官方 Loader/Profile 和公开服务注入装配；无自建 Agent loop、消息邮箱、团队执行表或插件加载器。
 
@@ -63,7 +63,7 @@ corepack pnpm probe:experts:team:real
 
 ## 安装候选包
 
-当前源码依赖 DSH 0.2.0-rc.2 / Cordis 4.0.4，应使用同一次构建产出的配套 tgz；不要把旧 Release 的安装包当作已含本次升级。先在独立 Profile 验证，再部署实际使用的 Profile：
+当前源码依赖 DSH 0.2.2-rc.5 / Cordis 4.1.0，应使用同一次构建产出的配套 tgz；不要把旧 Release 的安装包当作已含本次升级。先在独立 Profile 验证，再部署实际使用的 Profile：
 
 ```sh
 dsh --profile workdsh --from-default-profile web --dump-config

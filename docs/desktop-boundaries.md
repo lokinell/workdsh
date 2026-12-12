@@ -13,7 +13,7 @@ start a server-side member DSH process.
 
 ## Official version
 
-The product target and Desktop pin are **DSH 0.2.0-rc.2**, selected explicitly
+The product target and Desktop pin are **DSH 0.2.2-rc.5**, selected explicitly
 by the user. A pin change does not upgrade already installed applications or
 Profiles. Version alignment, Desktop checks and packaged-runtime verification
 must pass before an upgrade is declared complete. Stable releases remain the

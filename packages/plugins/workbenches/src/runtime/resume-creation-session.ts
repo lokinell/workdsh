@@ -6,7 +6,7 @@ import type {ActorContext} from 'workdsh-contracts';
 /** create() is a new-conversation command: a named started Session causes the
  * official controller to mint another identity. Resume must use cold reads. */
 export async function resumeWorkbenchCreationSession(actor:ActorContext,sessionId:string,expectedId:string,directory:string,
- ports:{authorize(actor:ActorContext,id:string,signal?:AbortSignal):Promise<void>;inspect:Context['sessionController']['inspect'];projections:Context['sessionController']['projections']},
+ ports:{authorize(actor:ActorContext,id:string,signal?:AbortSignal):Promise<void>;inspect(id:string,signal?:AbortSignal):Promise<{meta:{id:string;cwd?:string;origin?:'subagent'}}>;projections:Context['sessionController']['projections']},
  check:()=>void,signal?:AbortSignal){
  check();if(sessionId!==expectedId)throw Error('workbench/creation-conflict');
  await ports.authorize(actor,sessionId,signal);check();

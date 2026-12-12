@@ -72,12 +72,15 @@ async function fixture() {
       membership: () => ({ state: flags.active ? 'active' : 'revoked' }),
     },
     workdshAccess: { sessionOwner: () => flags.owner ? { ownerPrincipalId: actor.principalId, organizationId: actor.organizationId } : undefined },
-    sessionController: { inspect: async id => {
-      assert.equal(id, 'native-session-1');
-      flags.inspections++;
-      flags.onInspect?.(flags.inspections);
-      return { meta: { cwd: source } };
-    } },
+    sessionController: {
+      list: async () => ({ items: [{ sessionId: 'native-session-1', cwd: source }] }),
+      events: async request => {
+        assert.equal(String(request.address.sessionId), 'native-session-1');
+        flags.inspections++;
+        flags.onInspect?.(flags.inspections);
+        return { records: [], hasMore: false };
+      },
+    },
     connection: { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } },
   };
   const ctx = {
@@ -128,7 +131,7 @@ async function fixture() {
   async function mount() {
     storageContext = await bootStorage(storageRoot);
     archives = await WorkbenchInstallationArchives.open(storageContext.storageDomain, target.installationId, directory);
-    const nativeApi=await mountNativeWorkbenchInstallationHost(ctx, directory, development, requirements, archives, () => true, '4.0.5');
+    const nativeApi=await mountNativeWorkbenchInstallationHost(ctx, directory, development, requirements, archives, () => true, '4.1.0');
     api=await mountWorkbenchDevelopmentTimingHost(ctx,directory,development,requirements,nativeApi);
   }
   await mount();

@@ -9,3 +9,4 @@ export * from './workbenches.js';
 export * from './workbench-system.js';
 
 export * from './connectors.js';
+export * from './session-inspection.js';

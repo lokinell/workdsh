@@ -11,7 +11,9 @@ export function officialDesktopArtifact(target,lock=officialRuntimeLock){
  const artifact=lock.desktopArtifacts?.[target]
  if(!['mac-arm64','mac-x64','win-x64'].includes(target)||lock.distribution!=='published-packages-and-desktop-release'||
   !exactVersion.test(lock.version??'')||!artifact||!exactVersion.test(artifact.version??''))throw Error('Official binary artifact target/version is not explicitly locked: '+target)
- const expected=`https://download.deepseek.com/dsh-desk/bin/${target}/deepseek-harness-${artifact.version}-${target}.${target==='win-x64'?'exe':'zip'}`
+ const channel=artifact.channel===undefined?'':artifact.channel+'/'
+ if(!/^[a-z][a-z0-9-]*$/.test(artifact.channel??'')&&artifact.channel!==undefined)throw Error('Official binary artifact channel is invalid: '+target)
+ const expected=`https://download.deepseek.com/dsh-desk/bin/${target}/${channel}deepseek-harness-${artifact.version}-${target}.${target==='win-x64'?'exe':'zip'}`
  if(artifact.url!==expected||!Number.isSafeInteger(artifact.size)||artifact.size<=0||!/^[A-Za-z0-9+/]{86}==$/.test(artifact.sha512??'')||Buffer.from(artifact.sha512,'base64').length!==64)throw Error('Official binary artifact URL/size/SHA-512 lock is invalid: '+target)
  return {version:artifact.version,url:artifact.url,size:artifact.size,sha512:artifact.sha512}
 }

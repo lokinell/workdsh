@@ -8,6 +8,9 @@ import { defineTool } from '@deepseek-ai/dsh-tools';
 import { createHash,randomUUID } from 'node:crypto';
 import { materialSnapshot } from './material-snapshot.js';
 import type { CollaborationClient } from './index.js';
+import { inspectSession } from 'workdsh-contracts';
+import type { SessionInspectionPort } from 'workdsh-contracts';
+import type { SessionEvent } from '@deepseek-ai/dsh-session';
 
 export function installMaterials(ctx:Context,client:CollaborationClient,conversations:Map<string,string>) {
   const register=(ready:Context)=>{
@@ -20,7 +23,7 @@ export function installMaterials(ctx:Context,client:CollaborationClient,conversa
         let value:unknown;
         if(input.action==='prepare'&&input.sessionId) {
           await client.verify(ctx.workdshIdentity,input.sessionId,request.signal);
-          const inspected=await ready.sessionController.inspect(input.sessionId as SessionId,request.signal);
+          const inspected=await inspectSession<SessionEvent>(ready.sessionController as unknown as SessionInspectionPort,input.sessionId,request.signal);
           const snapshot=materialSnapshot(inspected.events,{allowEmpty:true});
           const kinds=new Map(snapshot.files.map(file=>[String(file.attachmentId),'原始资料']));
           if(snapshot.generated.length){

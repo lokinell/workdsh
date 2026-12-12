@@ -1,11 +1,28 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import type {} from '@deepseek-ai/dsh-experimental-agent-team';
+import type {} from '@deepseek-ai/dsh-agent-team';
+import type {} from '@deepseek-ai/dsh-subagent';
 import * as Persona from '@deepseek-ai/dsh-persona';
 import * as SkillFiles from '@deepseek-ai/dsh-skill-filesystem';
 import { expertPersonaConfig, expertPresetDir, readExpertPreset, resolveAgentsHome } from './preset-compiler.js';
 import { join } from 'node:path';
 import { ExpertsError } from '../domain/values.js';
+
+/**
+ * Resolve the official subagent tree facts WorkDSH needs. DSH 0.2.2 removed
+ * Team membership; the subagent runtime owns the root and model-facing names.
+ */
+function treeMembership(ctx: Context, agent: Agent): { root: Agent; teammate: boolean; name?: string } | undefined {
+  let root: Agent;
+  try { root = ctx.subagents.rootOf(agent); } catch { return undefined; }
+  if (root === agent) return { root, teammate: false };
+  try {
+    const name = ctx.subagents.namesOf(agent).self.split('/').at(-1);
+    return { root, teammate: true, ...(name ? { name } : {}) };
+  } catch {
+    return { root, teammate: true };
+  }
+}
 
 /** Asset admission and role composition only. No child driver, mailbox or Team state. */
 export function registerExpertExecutionGuard(ctx: Context, options: { agentsHome?: string } = {}): void {
@@ -13,13 +30,13 @@ export function registerExpertExecutionGuard(ctx: Context, options: { agentsHome
   const installed = new WeakMap<Agent, string>();
 
   async function prepare(agent: Agent, signal: AbortSignal | undefined, creating: boolean): Promise<void> {
-    const membership = ctx.agentTeams.tryMembership(agent);
+    const membership = treeMembership(ctx, agent);
     const root = membership?.root ?? agent;
     const header = agent.session.header;
     const actor = await ctx.workdshIdentity.resolve({ sessionId: String(root.id) }, signal);
     let role;
     try {
-      role = await ctx.workdshExperts.resolveNativeRole(actor, String(root.id), membership?.role === 'teammate' ? membership.name : undefined, signal);
+      role = await ctx.workdshExperts.resolveNativeRole(actor, String(root.id), membership?.teammate ? membership.name : undefined, signal);
     } catch (error) {
       const unbound = error instanceof ExpertsError && error.code === 'experts/not-found' && error.details?.reason === 'unbound';
       // The trusted create endpoint stores a Lead asset binding after Agent creation.
@@ -33,7 +50,7 @@ export function registerExpertExecutionGuard(ctx: Context, options: { agentsHome
       throw error;
     }
     if (role.binding.presetRevisionRef !== header.agentPreset) throw new ExpertsError('experts/conflict', '原生任务 preset 与固定专家组合不一致。');
-    if (membership?.role === 'teammate') {
+    if (membership?.teammate) {
       if (header.parentSession !== root.id || header.cwd !== root.session.header.cwd) throw new ExpertsError('experts/conflict', '官方成员与主任务的父关系或工作区不一致。');
       const childActor = await ctx.workdshIdentity.resolve({ sessionId: String(agent.id) }, signal);
       if (childActor.principalId !== actor.principalId || childActor.organizationId !== actor.organizationId) throw new ExpertsError('experts/forbidden', '成员和主任务不属于同一授权主体。');

@@ -20,7 +20,8 @@ for(const existingBehavior of ['mint-new-id','reject-existing'])test(`the mounte
  const access={sessionOwner:id=>owners.get(id),bindSession:async(_actor,{sessionId})=>{const owner={ownerPrincipalId:actor.principalId,organizationId:actor.organizationId};owners.set(sessionId,owner);return owner;}};
  const native={
   create:async request=>{creates++;const previous=sessions.get(request.sessionId);if(previous?.started){if(existingBehavior==='reject-existing')throw Error('already-started');return {sessionId:'new-blank-instead-of-started',agentPreset:'cordis'};}const cwd=workspaces.get(request.workspaceId);sessions.set(request.sessionId,{meta:{id:request.sessionId,cwd,agentPreset:'cordis'},started:false});return {sessionId:request.sessionId,agentPreset:'cordis'};},
-  inspect:async id=>{const found=sessions.get(id);if(!found)throw Object.assign(Error('missing-session'),{code:'session/not-found'});return {meta:found.meta,events:found.started?[{type:'turn/start',seq:1}]:[]};},
+  list:async()=>({items:[...sessions].map(([sessionId,row])=>({sessionId,cwd:row.meta.cwd}))}),
+  events:async request=>{const found=sessions.get(String(request.address.sessionId));if(!found)throw Object.assign(Error('missing-session'),{code:'session/not-found'});return {records:found.started?[{event:{type:'turn/start',seq:1}}]:[],hasMore:false};},
   projections:async({sessionId})=>({kind:'sequenced',asOfSeq:sessions.get(sessionId)?.started?1:0,values:{agentPreset:'cordis'}}),
  };
  async function start(){

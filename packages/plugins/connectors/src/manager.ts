@@ -202,7 +202,13 @@ export class ConnectorManager extends Service implements ConnectorManagementServ
         return { state: 'ready', toolNames, resourceCount: 0, resourceTemplateCount: 0, diagnostic: runtime.diagnostic };
       }
       const call = async (name: string, args: JsonRecord) => {
-        const output = await this.ctx.tools.execute({ name, arguments: args, callId: randomUUID() as never, agent, signal: signal ?? new AbortController().signal });
+        const batch = await this.ctx.tools.execute({
+          calls: [{ type: 'tool-call', id: randomUUID() as never, name, arguments: JSON.stringify(args) }],
+          agent,
+          signal: signal ?? new AbortController().signal,
+        });
+        const output = batch.results[0]?.result;
+        if (!output) throw new Error(`工具 ${name} 未返回结果。`);
         if (output.isError) throw output.error; return record(output.value) ?? {};
       };
       // Resources are optional MCP capabilities. A server with working tools must not

@@ -18,7 +18,10 @@ test('native adapter uses established ownership and enterprise protected cold re
     const services = {
       workdshIdentity: { resolve: async () => actor, profile: () => ({ principalId: 'member', organization: { id: 'org', kind } }), membership: () => ({ state: 'active' }) },
       workdshAccess: { sessionOwner: () => owner },
-      sessionController: { inspect: async () => { nativeReads++; return { meta: { cwd: root } }; } },
+      sessionController: {
+        list: async () => ({ items: [{ sessionId: 'session-1', cwd: root }] }),
+        events: async () => { nativeReads++; return { records: [], hasMore: false }; },
+      },
     };
     const ctx = { get: name => services[name] };
     const development = { target: { hostId: 'host' }, source: { hostId: 'host', directory: root, revision: 'source-1' } };

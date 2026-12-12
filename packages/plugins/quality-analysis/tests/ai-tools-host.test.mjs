@@ -14,8 +14,9 @@ const load=name=>import(pathToFileURL(runtime.resolve(name)).href);
 const {Context}=await load('@deepseek-ai/cordis');const {default:Storage}=await load('@deepseek-ai/dsh-storage');
 const JsonStorage=await load('@deepseek-ai/dsh-storage-json');const StorageDomain=await load('@deepseek-ai/dsh-storage-domain');
 const nativeLoad=name=>import(pathToFileURL(web.resolve(name)).href);
-const [Agents,AgentLoop,Sessions,Projections,SystemPrompt,Tools,Llm]=await Promise.all(['dsh-agent','dsh-agent-loop','dsh-session','dsh-session-projection','dsh-system-prompt','dsh-tools','dsh-llm'].map(name=>nativeLoad('@deepseek-ai/'+name)));
+const [Agents,AgentLoop,Sessions,Projections,SystemPrompt,Tools,Llm,Typert,NativeExecutor]=await Promise.all(['dsh-agent','dsh-agent-loop','dsh-session','dsh-session-projection','dsh-system-prompt','dsh-tools','dsh-llm','dsh-typert-registry','dsh-tool-executor-native'].map(name=>nativeLoad('@deepseek-ai/'+name)));
 const actor={principalId:'member.a',organizationId:'org',requestId:'quality-ai-test',resolvedBy:'trusted-fixture'};
+class FixtureModel extends Llm.LlmAdapter{async *stream(){throw Error('fixture model must not run');}}
 const compiled=await build({stdin:{contents:"export * from './ai-tools';export * from './run-service';export * from './analysis-run';export * from './analysis-executor';export * from './record-rpc';export {LibraryManager} from '../../../library/src/services/library-manager';",resolveDir:fileURLToPath(new URL('../src/runtime/',import.meta.url)),loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,
  alias:{'workdsh-contracts':fileURLToPath(new URL('../../../contracts/src/index.ts',import.meta.url))},plugins:[{name:'shared-published-runtime',setup(b){
   b.onResolve({filter:/^(?:@deepseek-ai\/cordis|@deepseek-ai\/dsh-storage-domain|zod)$/},a=>({path:pathToFileURL(runtime.resolve(a.path)).href,external:true}));
@@ -32,9 +33,11 @@ async function fixture(t,{rows,fault,filter,decisions,actualWorker=false,nativeA
   f.ctx=new Context();await f.ctx.plugin(Storage);await f.ctx.plugin(JsonStorage,{root:join(root,'storage')});await f.ctx.plugin(StorageDomain,{backend:'json'});await f.ctx.plugin(source.LibraryManager,{root:join(root,'library')});f.library=f.ctx.workdshLibrary;
   f.ctx.provide('workdshAccess',{sessionOwner(){return state.owner;}});
   if(nativeAgent){
-   for(const module of [SystemPrompt,Tools,Llm,Sessions,Agents,Projections])await f.ctx.plugin(module.default);
+   await f.ctx.plugin(Typert.default);
+   for(const module of [SystemPrompt.default,Tools.default,NativeExecutor,Llm.default,Sessions.default,Projections.default,Agents.default])await f.ctx.plugin(module);
    await f.ctx.plugin(AgentLoop.default,{agents:[]});
-   f.agentHandle=await f.ctx.agents.create({sessionId:Sessions.SessionId(f.sessionId),meta:{cwd:root}});f.agent=f.agentHandle.agent;
+   f.ctx.llm.registerAdapter(['fixture'],new FixtureModel());
+   f.agentHandle=await f.ctx.agents.create({sessionId:Sessions.SessionId(f.sessionId),agentOptions:{provider:'fixture',model:'fixture'},meta:{cwd:root}});f.agent=f.agentHandle.agent;
   }
   const storage=proxy(f.ctx.storageDomain,{open:async spec=>{
    const domain=await f.ctx.storageDomain.open(spec);if(!spec.name.startsWith('workdsh_quality_ai_'))return domain;
@@ -133,7 +136,7 @@ test('Host report selection rejects native maintenance and running turns without
   await assert.rejects(f.api.selectReport(view,f.sessionId,null),/^Error: quality\/ai\/session-busy$/);assert.deepEqual(await f.context(),before);
  }finally{maintenance.resolve();await held;}
  const entered=Promise.withResolvers(),turn=Promise.withResolvers();
- const remove=f.ctx.on('agent/pre-step',async payload=>{assert.equal(payload.agent,f.agent);entered.resolve();await turn.promise;return {kind:'reject'};});
+ const remove=f.agent.ctx.on('agent/pre-step',async payload=>{assert.equal(payload.agent,f.agent);entered.resolve();await turn.promise;return {kind:'reject'};});
  try{
   f.agent.followup(Llm.createMessage({role:'user',source:{kind:'user'},content:[{type:'text',text:'只测试原生运行边界，不调用模型'}]}));await entered.promise;
   assert.equal(f.agent.status,'running');await assert.rejects(f.api.selectReport(view,f.sessionId,null),/^Error: quality\/ai\/session-busy$/);assert.deepEqual(await f.context(),before);
@@ -302,7 +305,7 @@ test('focus changes fail closed during native turns and maintenance and cannot b
  const f=await fixture(t,{nativeAgent:true});await f.bind();const view={recordId:f.record.id,runId:'r1',contentHash:f.run.contentHash},first={kind:'inspection',inspectionId:'001'},second={kind:'inspection',inspectionId:'002'};
  await f.api.selectFocus(view,f.sessionId,first);const before=await f.context(),held=Promise.withResolvers(),maintenance=f.agent.runMaintenance(async()=>held.promise);
  try{await assert.rejects(f.api.selectFocus(view,f.sessionId,second),/session-busy/);}finally{held.resolve();await maintenance;}
- const entered=Promise.withResolvers(),turn=Promise.withResolvers(),remove=f.ctx.on('agent/pre-step',async payload=>{assert.equal(payload.agent,f.agent);entered.resolve();await turn.promise;return {kind:'reject'};});
+ const entered=Promise.withResolvers(),turn=Promise.withResolvers(),remove=f.agent.ctx.on('agent/pre-step',async payload=>{assert.equal(payload.agent,f.agent);entered.resolve();await turn.promise;return {kind:'reject'};});
  try{f.agent.followup(Llm.createMessage({role:'user',source:{kind:'user'},content:[{type:'text',text:'只测试原生焦点锁，不调用模型'}]}));await entered.promise;await assert.rejects(f.api.selectFocus(view,f.sessionId,second),/session-busy/);}
  finally{turn.resolve();await f.agent.whenIdle();remove();}
  assert.deepEqual(await f.context(),before);

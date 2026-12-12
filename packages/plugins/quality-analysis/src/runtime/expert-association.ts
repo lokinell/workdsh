@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis';
-import type { ExpertsService, ExecutionCreation, IdentityService, RuntimeBindingService } from 'workdsh-contracts';
+import type { ExpertsService, ExecutionCreation, IdentityService, RuntimeBindingService, SessionInspectionPort } from 'workdsh-contracts';
+import { inspectSession } from 'workdsh-contracts';
 
 export interface QualityExpertAssociation {
   readonly recordId: string;
@@ -59,9 +60,11 @@ export async function readQualityExpertInterpretation(
   await verifyQualityExpertAssociation(ctx, association, creation, verifyRun, signal);
   type Inspector = { inspect(sessionId: string, signal?: AbortSignal): Promise<{ events: readonly unknown[] }> };
   const protectedSessions = ctx.get('workdshSessionAccess') as Inspector | undefined;
-  const native = ctx.get('sessionController') as Inspector | undefined;
+  const native = ctx.get('sessionController') as SessionInspectionPort | undefined;
   if (!native || (identity.profile().organization.kind !== 'personal' && !protectedSessions)) throw Error('quality/service/session-unavailable');
-  const inspected = await (protectedSessions ?? native).inspect(association.sessionId, signal);
+  const inspected = protectedSessions
+    ? await protectedSessions.inspect(association.sessionId, signal)
+    : await inspectSession(native, association.sessionId, signal);
   const verified = await verifyQualityExpertAssociation(ctx, association, creation, verifyRun, signal);
   const { readQualityInterpretationCandidate } = await import('./interpretation-candidate.js');
   const candidate = readQualityInterpretationCandidate({ recordId: association.recordId, runId: association.runId, contentHash: association.contentHash, sessionId: association.sessionId }, inspected.events);

@@ -11,14 +11,14 @@ let sequence = 0;
 
 async function execute(name, arguments_) {
   const response = await ctx.tools.execute({
-    name,
-    arguments: arguments_,
-    callId: `mcp-resource-probe-${++sequence}`,
+    calls: [{ type: 'tool-call', id: `mcp-resource-probe-${++sequence}`, name, arguments: JSON.stringify(arguments_) }],
     agent: { id: 'mcp-resource-probe' },
     signal,
   });
-  if (response.isError) throw response.error;
-  return response.value;
+  const outcome = response.results[0]?.result;
+  if (!outcome) throw new Error(`tool ${name} returned no result`);
+  if (outcome.isError) throw outcome.error;
+  return outcome.value;
 }
 
 try {

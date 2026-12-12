@@ -22,7 +22,7 @@ await cp(join(source,'apps/web/package.json'),join(web,'package.json'));
 await cp(join(source,'apps/web/pnpm-workspace.yaml'),join(web,'pnpm-workspace.yaml'));
 // Only the owned packages are in this probe. No copied sessions or credentials.
 await writeFile(join(web,'pnpm-workspace.yaml'),"packages:\n  - ../../packages/*\n  - ../../packages/plugins/*\n  - ../../packages/providers/*\n  - '!../../packages/enterprise-connection'\n");
-const vendors={'@deepseek-ai/cordis':'4.0.5','@deepseek-ai/cosmokit':'1.8.6','@deepseek-ai/schemastery':'3.18.5',
+const vendors={'@deepseek-ai/cordis':'4.1.0','@deepseek-ai/cosmokit':'1.8.6','@deepseek-ai/schemastery':'3.19.0',
  '@deepseek-ai/cordis-plugin-group':'1.0.5','@deepseek-ai/cordis-plugin-hmr':'1.0.20','@deepseek-ai/cordis-plugin-include':'1.0.10',
  '@deepseek-ai/cordis-plugin-loader':'1.0.6','@deepseek-ai/cordis-plugin-logger-console':'1.0.5','@deepseek-ai/cordis-plugin-timer':'1.1.7'};
 async function rewrite(directory){for(const entry of await readdir(directory,{withFileTypes:true})){

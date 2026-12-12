@@ -1,17 +1,17 @@
 {
   "package": "@deepseek-ai/dsh-client-ui-conversation",
-  "version": "0.2.1-rc.5",
+  "version": "0.2.2-rc.5",
   "file": "lib/client.js",
-  "originalSha256": "cfbd9fd95b0509f7c93a22a62a67ebc10481c8eda611704ea50c2e195b9a5a69",
-  "patchedSha256": "f7c22cfd56b2fffb29ff9bc1b2d20b1b798fdf9d1c58fc39b3316bb01808dfc5",
+  "originalSha256": "3d166eab312749bf8c528dd7d26d95340df75a27fec668b3510e4558fe9b343b",
+  "patchedSha256": "e7e618f66c106a7b22fc13a8af73aa50c298ee0733cf1bd63eb1991ef046d18d",
   "replacements": [
     [
-      "return renderSlot(\"main.conversation\", {});",
-      "const conversation = renderSlot(\"main.conversation\", {});\n\t\t\treturn renderSlot(\"workdsh.workbench.frame\", { conversation }, { fallback: conversation });"
+      "function ConversationPanel({renderSlot}){return renderSlot(`main.conversation`,{})}",
+      "function ConversationPanel({renderSlot}){const conversation=renderSlot(`main.conversation`,{});return renderSlot(`workdsh.workbench.frame`,{conversation},{fallback:conversation})}"
     ],
     [
-      "children: { \"main.conversation\": {\n\t\t\t\t\t\tkind: \"single\",\n\t\t\t\t\t\tscope: \"session-maybe\"\n\t\t\t\t\t} }",
-      "children: { \"main.conversation\": { kind: \"single\", scope: \"session-maybe\" }, \"workdsh.workbench.frame\": { kind: \"single\", scope: \"root\" } }"
+      "children:{\"main.conversation\":{kind:`single`,scope:`session-maybe`}}",
+      "children:{\"main.conversation\":{kind:`single`,scope:`session-maybe`},\"workdsh.workbench.frame\":{kind:`single`,scope:`root`}}"
     ]
   ]
 }
