@@ -99,6 +99,8 @@ export class DesktopAuthority {
     if (!identifier(sessionId)) throw new Error('Invalid Desktop Session identity');
     if (method === 'POST' && (!body || typeof body !== 'object' || (body as Record<string, unknown>).deviceId !== this.config.deviceId || (body as Record<string, unknown>).sessionId !== sessionId)) throw new Error('Enterprise Desktop body binding mismatch');
     await this.account(signal);
+    // GET/DELETE carry only the client Session id; the Desktop loopback authority injects the
+    // fixed deviceId when it forwards to the backend, and refuses any other query parameter.
     const path = method === 'POST' ? '/visible-sessions/ingest' : `/visible-sessions/ingest?sessionId=${encodeURIComponent(sessionId)}`;
     const value = await this.request(path, method, body, signal);
     await this.account(signal); return value;

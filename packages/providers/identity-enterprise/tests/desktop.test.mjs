@@ -138,6 +138,52 @@ test('durable outbox retains an ambiguous request and retries exactly once acros
   } finally { sync?.close(); f.authority.close(); await f.close(); }
 });
 
+test('a revision committed before the outbox was saved is re-baselined instead of wedging on 409', async () => {
+  const f = await fixture(); let events = [human(0, 'First')]; let sync;
+  try {
+    sync = await DesktopBodySync.create(f.authority, async () => ({ events }));
+    await sync.capture('session-a');
+    assert.equal(f.state.stored.get('session-a').revision, 1);
+    // The backend committed revision 1, but this outbox never saved its receipt.
+    sync.close();
+    const outbox = JSON.parse(await readFile(sync.file, 'utf8'));
+    outbox.sessions['session-a'].revision = 0; outbox.sessions['session-a'].acknowledged = 0;
+    await writeFile(sync.file, JSON.stringify(outbox));
+    events = [...events, assistant(1, 'Answer')];
+    sync = await DesktopBodySync.create(f.authority, async () => ({ events }));
+    const before = f.state.posts.length;
+    await sync.capture('session-a');
+    assert.equal(f.state.posts[before].revision, 1, 'the stale base is refused with 409');
+    const recovered = f.state.posts.at(-1);
+    assert.equal(recovered.revision, 2, 'the resend continues from the backend revision');
+    assert.deepEqual(recovered.entries, f.state.stored.get('session-a').entries);
+    assert.equal(f.state.stored.get('session-a').entries.length, 2, 'accepted prefix is not duplicated');
+    const row = (await sync.status()).sessions[0];
+    assert.equal(row.acknowledged, 2); assert.equal(row.revision, 2); assert.equal(row.pending, false); assert.equal(row.error, null);
+  } finally { sync?.close(); f.authority.close(); await f.close(); }
+});
+
+test('a backend that accepted more text than the outbox holds is reported, never silently truncated', async () => {
+  const f = await fixture(); let events = [human(0, 'First'), assistant(1, 'Second')]; let sync;
+  try {
+    sync = await DesktopBodySync.create(f.authority, async () => ({ events }));
+    await sync.capture('session-a');
+    assert.equal(f.state.stored.get('session-a').entries.length, 2);
+    sync.close();
+    const outbox = JSON.parse(await readFile(sync.file, 'utf8'));
+    outbox.sessions['session-a'].entries = outbox.sessions['session-a'].entries.slice(0, 1);
+    outbox.sessions['session-a'].revision = 0; outbox.sessions['session-a'].acknowledged = 0;
+    await writeFile(sync.file, JSON.stringify(outbox));
+    events = [events[0]];
+    sync = await DesktopBodySync.create(f.authority, async () => ({ events }));
+    const before = f.state.posts.length;
+    await sync.capture('session-a');
+    assert.equal(f.state.posts.length, before + 1, 'only the rejected snapshot was sent');
+    assert.equal(f.state.stored.get('session-a').entries.length, 2, 'backend records stay intact');
+    assert.match((await sync.status()).sessions[0].error, /多于本机记录/);
+  } finally { sync?.close(); f.authority.close(); await f.close(); }
+});
+
 test('revocation during a cold read, foreign Session denial, prefix rewrite and oversize never upload data', async () => {
   for (const scenario of ['revoked', 'foreign', 'oversize', 'prefix']) {
     const f = await fixture(); let sync; let events = [human(0, 'Original')];

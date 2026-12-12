@@ -91,7 +91,27 @@ export class DesktopBodySync {
         !Number.isSafeInteger(receipt.recordCount) || receipt.recordCount < 0 || typeof receipt.deleted !== 'boolean') throw new Error('正文同步响应无效。');
     return receipt;
   }
-  private async send(id: string, session: SyncSession): Promise<void> {
+  /**
+   * Take the backend's accepted revision as the new base after a 409.
+   *
+   * The outbox only records a revision once its receipt is durably saved, so a process
+   * killed between the backend commit and that save leaves the local revision behind.
+   * Every later snapshot then violates "revision is out of order" and never recovers.
+   */
+  private async rebaseline(id: string, session: SyncSession, pending: BodySnapshot): Promise<void> {
+    const receipt = this.receipt(await this.authority.body('GET', id, undefined, this.lifetime.signal), id);
+    if (receipt.deleted) {
+      session.deleted = true; session.entries = []; session.acknowledged = 0; session.revision = receipt.revision;
+      delete session.pending; delete session.deletePending; delete session.error; await this.save(); return;
+    }
+    // Only a strict superset of what the backend accepted can be uploaded; never hide a gap.
+    if (receipt.revision < pending.revision) throw new Error('后台正文版本落后本机请求；未覆盖后台记录。');
+    if (receipt.recordCount > session.entries.length) throw new Error('后台已接受的正文多于本机记录；未丢弃已接受内容。');
+    session.revision = receipt.revision; session.acknowledged = receipt.recordCount;
+    delete session.pending; delete session.error;
+    await this.save();
+  }
+  private async send(id: string, session: SyncSession, rebaselines = 0): Promise<void> {
     if (session.deleted || (!session.pending && session.entries.length === session.acknowledged)) return;
     if (!session.pending) {
       session.pending = { version: 1, deviceId: this.authority.config.deviceId, sessionId: id,
@@ -99,7 +119,17 @@ export class DesktopBodySync {
       await this.save(); // Durable request identity precedes the network write.
     }
     const pending = session.pending;
-    const receipt = this.receipt(await this.authority.body('POST', id, pending, this.lifetime.signal), id);
+    let receipt: BodyReceipt;
+    try {
+      receipt = this.receipt(await this.authority.body('POST', id, pending, this.lifetime.signal), id);
+    } catch (error) {
+      if (!(error instanceof DesktopAuthorityError) || error.status !== 409 || rebaselines >= 1) throw error;
+      // One rebaseline per request: a second 409 means the accepted text itself differs,
+      // and retrying would rewrite records the backend already committed.
+      await this.rebaseline(id, session, pending);
+      if (!session.deleted && session.entries.length > session.acknowledged) await this.send(id, session, rebaselines + 1);
+      return;
+    }
     if (receipt.deleted || receipt.revision !== pending.revision || receipt.recordCount !== pending.entries.length) throw new Error('正文同步确认与本机请求不一致。');
     session.revision = receipt.revision; session.acknowledged = receipt.recordCount; delete session.pending; delete session.error;
     await this.save();
