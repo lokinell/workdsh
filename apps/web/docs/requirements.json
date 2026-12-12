@@ -353,7 +353,10 @@
       "contract": "同一账号插件与页面；Desktop 不可变携带、仅企业激活，拒绝成员同名覆盖；正文同步范围显式。",
       "checks": [
         "../../packages/providers/identity-enterprise/tests/desktop.test.mjs",
-        "../../packages/providers/identity-enterprise/tests/backend-authentication.test.mjs"
+        "../../packages/providers/identity-enterprise/tests/backend-authentication.test.mjs",
+        "deploy/member-process/tests/supervisor.test.mjs",
+        "deploy/member-process/tests/gateway.test.mjs",
+        "deploy/member-process/tests/upgrade.test.mjs"
       ],
       "acceptance": [
         "T01",
@@ -372,6 +375,7 @@
         "UI10",
         "T09-P2",
         "T10-P3",
+        "A22",
         "C02",
         "E01",
         "E02",

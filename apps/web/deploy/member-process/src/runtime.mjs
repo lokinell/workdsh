@@ -45,8 +45,8 @@ export function releaseDirectory(runtimeRoot, revision) {
   return join(resolve(runtimeRoot), 'releases', revision);
 }
 
-export function readCurrentRelease(runtimeRoot) {
-  const path = join(resolve(runtimeRoot), 'current.json');
+export function readCurrentRelease(stateRoot) {
+  const path = join(resolve(stateRoot), 'current.json');
   if (!existsSync(path)) return undefined;
   let value;
   try {
@@ -58,8 +58,8 @@ export function readCurrentRelease(runtimeRoot) {
   return value;
 }
 
-export function writeCurrentRelease(runtimeRoot, state) {
-  const root = resolve(runtimeRoot);
+export function writeCurrentRelease(stateRoot, state) {
+  const root = resolve(stateRoot);
   const path = join(root, 'current.json');
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o644 });
@@ -85,7 +85,7 @@ function readReleaseDescriptor(root) {
  * outside the runtime root, a version mismatch or a missing launcher fails
  * closed; nothing is repaired in place.
  */
-export function resolveRelease(runtimeRoot, lock, revision = readCurrentRelease(runtimeRoot)?.revision) {
+export function resolveRelease(runtimeRoot, lock, revision) {
   if (typeof revision !== 'string') fail('runtime/state', 'No active release is recorded');
   const root = releaseDirectory(runtimeRoot, revision);
   if (!existsSync(root)) fail('runtime/release', 'Release directory is missing');
@@ -109,7 +109,16 @@ export function resolveRelease(runtimeRoot, lock, revision = readCurrentRelease(
   const launcher = join(root, descriptor?.launcher ?? lock.launcher);
   if (isAbsolute(descriptor?.launcher ?? '') || !existsSync(launcher) || !statSync(launcher).isFile()) fail('runtime/release', 'Release launcher is missing');
   if (!inside(realpathSync(root), realpathSync(launcher))) fail('runtime/release', 'Launcher escapes the release');
-  return Object.freeze({ revision, version: manifest.version, root, launcher, profile: lock.profile });
+  let profileRoot;
+  if (descriptor?.profileRoot !== undefined) {
+    if (typeof descriptor.profileRoot !== 'string' || isAbsolute(descriptor.profileRoot)) fail('runtime/release', 'Invalid profile path');
+    profileRoot = join(root, descriptor.profileRoot);
+    if (!existsSync(profileRoot) || !statSync(profileRoot).isDirectory() || !existsSync(join(profileRoot, 'package.json'))) {
+      fail('runtime/release', 'Release profile is missing');
+    }
+    if (!inside(realpathSync(root), realpathSync(profileRoot))) fail('runtime/release', 'Profile escapes the release');
+  }
+  return Object.freeze({ revision, version: manifest.version, root, launcher, profile: lock.profile, profileRoot });
 }
 
 /** The shared runtime must not be writable by the service account. */

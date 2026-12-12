@@ -78,7 +78,10 @@ export function createAccountLayout(accountsRoot, accountId) {
   }
   assertOwnedPrivateDirectory(layout.root);
   for (const name of ACCOUNT_DIRECTORIES) assertOwnedPrivateDirectory(layout[name]);
-  if (realpathSync(layout.root) !== layout.root) fail('account/layout', 'Account root must not resolve through a symlink');
+  if (realpathSync(layout.root) !== join(realpathSync(root), layout.key)) fail('account/layout', 'Account root must not resolve through a symlink');
+  const metadata = readAccountMetadata(layout);
+  if (!metadata) writeAccountMetadata(layout);
+  else if (metadata.accountId !== accountId) fail('account/layout', 'Account metadata does not match the requested account');
   return layout;
 }
 
@@ -89,7 +92,7 @@ export function verifyAccountLayout(accountsRoot, accountId) {
   if (!existsSync(layout.root)) fail('account/layout', 'Account directory is missing');
   assertOwnedPrivateDirectory(root);
   assertOwnedPrivateDirectory(layout.root);
-  if (realpathSync(layout.root) !== layout.root) fail('account/layout', 'Account root must not resolve through a symlink');
+  if (realpathSync(layout.root) !== join(realpathSync(root), layout.key)) fail('account/layout', 'Account root must not resolve through a symlink');
   for (const name of ACCOUNT_DIRECTORIES) {
     const path = layout[name];
     if (!existsSync(path)) fail('account/layout', `Account directory is missing: ${name}`);

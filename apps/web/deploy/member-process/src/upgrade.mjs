@@ -30,11 +30,13 @@ export async function probeRelease(release, {
   nodeExecutable = process.execPath,
   baseEnv = process.env,
   timeoutMs = 30_000,
+  heapMb = 2_048,
 } = {}) {
   assertReadOnlyRuntime(release);
   const layout = canaryLayout();
   const port = await allocateLoopbackPort();
   const child = spawn(nodeExecutable, [
+    `--max-old-space-size=${heapMb}`,
     release.launcher,
     '--profile',
     release.profile,
@@ -98,8 +100,8 @@ async function moveAccounts(supervisor, running) {
  * those accounts on it. A DSH version change ships a new image and lock file;
  * it is not an in-place revision switch.
  */
-export async function upgradeRuntime({ runtimeRoot, lock, supervisor, revision, probe = probeRelease }) {
-  const current = readCurrentRelease(runtimeRoot);
+export async function upgradeRuntime({ runtimeRoot, stateRoot = runtimeRoot, lock, supervisor, revision, probe = probeRelease }) {
+  const current = readCurrentRelease(stateRoot);
   if (!current?.revision) fail('upgrade/state', 'No active release is recorded');
   if (current.revision === revision) fail('upgrade/revision', 'Release revision is already active');
   const target = resolveRelease(runtimeRoot, lock, revision);
@@ -123,7 +125,7 @@ export async function upgradeRuntime({ runtimeRoot, lock, supervisor, revision, 
     }
     fail('upgrade/rollback', 'Upgrade failed while restarting member processes; previous release restored', { cause: error });
   }
-  writeCurrentRelease(runtimeRoot, {
+  writeCurrentRelease(stateRoot, {
     revision: target.revision,
     version: target.version,
     previous: current.revision,
@@ -133,8 +135,8 @@ export async function upgradeRuntime({ runtimeRoot, lock, supervisor, revision, 
 }
 
 /** Returns to the revision recorded before the last upgrade. */
-export async function rollbackRuntime({ runtimeRoot, lock, supervisor, probe = probeRelease }) {
-  const current = readCurrentRelease(runtimeRoot);
+export async function rollbackRuntime({ runtimeRoot, stateRoot = runtimeRoot, lock, supervisor, probe = probeRelease }) {
+  const current = readCurrentRelease(stateRoot);
   if (!current?.previous) fail('rollback/state', 'No previous release is recorded');
   const target = resolveRelease(runtimeRoot, lock, current.previous);
   assertReadOnlyRuntime(target);
@@ -142,7 +144,7 @@ export async function rollbackRuntime({ runtimeRoot, lock, supervisor, probe = p
   const running = supervisor.runningAccountIds();
   await supervisor.setRuntime(target);
   await moveAccounts(supervisor, running);
-  writeCurrentRelease(runtimeRoot, {
+  writeCurrentRelease(stateRoot, {
     revision: target.revision,
     version: target.version,
     previous: current.revision,

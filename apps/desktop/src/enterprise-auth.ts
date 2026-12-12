@@ -115,7 +115,9 @@ export async function startEnterpriseAuthority(login: EnterpriseLogin, deviceId:
     const extension = !url.search && ['GET', 'POST'].includes(req.method ?? '') && /^\/api\/extensions\/[a-z][a-z0-9-]{0,63}\/[a-z][a-z0-9-]{0,63}$/.test(url.pathname)
     const memberUsage = url.pathname === '/api/member/model-usage' && req.method === 'GET' && !url.search
     const memberPolicy = url.pathname === '/api/member/model-policy' && req.method === 'GET' && !url.search
-    if (!auth && !ingest && !collaboration && !extension && !memberUsage && !memberPolicy) { reject(404, 'Unknown Desktop operation'); return }
+    const assets = url.pathname === '/api/member/assets' && ['GET', 'POST'].includes(req.method ?? '') && !url.search
+    const assetById = /^\/api\/member\/assets\/[0-9a-f-]{36}$/.test(url.pathname) && ['GET', 'DELETE'].includes(req.method ?? '') && !url.search
+    if (!auth && !ingest && !collaboration && !extension && !memberUsage && !memberPolicy && !assets && !assetById) { reject(404, 'Unknown Desktop operation'); return }
     let current: EnterpriseMember
     try { current = await login.verify() } catch {
       reject(401, 'Enterprise authorization unavailable')
@@ -126,7 +128,7 @@ export async function startEnterpriseAuthority(login: EnterpriseLogin, deviceId:
     if (auth) {
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ...current, deviceId, backendUrl: login.backendUrl })); return
     }
-    if (collaboration || extension || memberUsage || memberPolicy) {
+    if (collaboration || extension || memberUsage || memberPolicy || assets || assetById) {
       try {
         let body: string | undefined;
         if(req.method==='POST') {

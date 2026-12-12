@@ -92,12 +92,14 @@ test('shared or nested writable directories are refused', t => {
 });
 
 test('invalid identifiers never become a path', () => {
-  for (const value of ['', '../escape', 'a\u0000b', 'x'.repeat(201), 42]) {
+  for (const value of ['', 'a\u0000b', 'x'.repeat(201), 42, null]) {
     assert.throws(() => accountKey(value), { code: 'account/id' });
   }
   const root = accountsRoot();
   try {
-    assert.throws(() => accountLayout(root, '../escape'), { code: 'account/id' });
+    const layout = accountLayout(root, '../escape');
+    assert.equal(layout.root, join(root, accountKey('../escape')));
+    assert.ok(!layout.root.includes('escape'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

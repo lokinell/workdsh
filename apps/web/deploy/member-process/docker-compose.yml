@@ -1,0 +1,42 @@
+name: workdsh-member-process
+
+services:
+  member-process:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        DSH_VERSION: 0.2.2-rc.5
+        RELEASE_REVISION: r1
+    image: workdsh/member-process:0.2.2-rc.5-r1
+    read_only: true
+    user: "10001:10001"
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "8080:8080"
+    environment:
+      MEMBER_PROCESS_TICKET_SECRET_FILE: /run/secrets/member_ticket_secret
+      MEMBER_PROCESS_HEAP_MB: "2048"
+      MEMBER_PROCESS_IDLE_MS: "600000"
+    secrets:
+      - member_ticket_secret
+    volumes:
+      - member-accounts:/var/lib/workdsh/members
+      - member-state:/var/lib/workdsh/state
+      # The enterprise profile is a Web release artifact, never built inside an account.
+      - ./profile:/opt/workdsh/runtime/releases/r1/profile:ro
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  member-accounts:
+  member-state:
+
+secrets:
+  member_ticket_secret:
+    file: ./member_ticket_secret

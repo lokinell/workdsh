@@ -24,7 +24,7 @@ test('the operator control socket handles status and upgrade requests', async t 
   });
   assert.deepEqual(await sendControl(socketPath, { command: 'status' }), { revision: 'r1', accounts: [] });
   assert.deepEqual(await sendControl(socketPath, { command: 'upgrade', revision: 'r2' }), { revision: 'r2', previous: 'r1' });
-  await assert.rejects(sendControl(socketPath, { command: 'upgrade' }), error => error.code === 'control/unknown');
+  await assert.rejects(sendControl(socketPath, { command: 'explode' }), error => error.code === 'control/unknown');
   await server.close();
   assert.equal(existsSync(socketPath), false);
 });

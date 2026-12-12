@@ -29,7 +29,7 @@ export function removeTree(path) {
  * Builds immutable fixture releases. Every revision shares the pinned DSH
  * version; `broken` revisions exit before listening so rollback can be tested.
  */
-export function makeRuntime({ revisions = ['r1'], broken = [], version = '0.2.2-rc.5', current = revisions[0] } = {}) {
+export function makeRuntime({ revisions = ['r1'], broken = [], version = '0.2.2-rc.5', current = revisions[0], profile = false } = {}) {
   const runtimeRoot = mkdtempSync(join(tmpdir(), 'member-runtime-'));
   mkdirSync(join(runtimeRoot, 'releases'), { recursive: true, mode: 0o700 });
   for (const revision of revisions) {
@@ -43,7 +43,13 @@ export function makeRuntime({ revisions = ['r1'], broken = [], version = '0.2.2-
       copyFileSync(fixtureLauncher, launcher);
       chmodSync(launcher, 0o755);
     }
-    writeFileSync(join(root, 'release.json'), `${JSON.stringify({ revision, dshVersion: version, profile: 'preview', launcher: launcherRelative }, null, 2)}\n`);
+    const descriptor = { revision, dshVersion: version, profile: 'preview', launcher: launcherRelative };
+    if (profile) {
+      mkdirSync(join(root, 'profile'), { recursive: true, mode: 0o700 });
+      writeFileSync(join(root, 'profile/package.json'), `${JSON.stringify({ name: `workdsh-profile-${revision}`, private: true }, null, 2)}\n`);
+      descriptor.profileRoot = 'profile';
+    }
+    writeFileSync(join(root, 'release.json'), `${JSON.stringify(descriptor, null, 2)}\n`);
   }
   const lock = parseRuntimeLock({ dshVersion: version, profile: 'preview', launcher: launcherRelative });
   for (const revision of revisions) markReleaseReadOnly(resolveRelease(runtimeRoot, lock, revision));

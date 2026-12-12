@@ -212,6 +212,15 @@
       "evidence": []
     },
     {
+      "id": "A22",
+      "phase": "P1",
+      "requirements": [
+        "R12"
+      ],
+      "status": "pending",
+      "evidence": []
+    },
+    {
       "id": "T01",
       "phase": "P1",
       "requirements": [

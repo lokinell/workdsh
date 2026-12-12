@@ -129,6 +129,14 @@ export class DesktopAuthority {
     await this.account(signal);
     return value as T;
   }
+  /** Organization-shared asset metadata/bytes; the Main bridge keeps the member token. */
+  async teamAssets<T = unknown>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    if (!/^\/api\/member\/assets(?:\/[0-9a-f-]{36})?$/.test(path)) throw new Error('Invalid team asset path');
+    await this.account(signal);
+    const value = await this.request(path, method, body, signal);
+    await this.account(signal);
+    return value as T;
+  }
   async collaborationBinding(signal?: AbortSignal): Promise<{url:string;authorization:string}> {
     await this.account(signal);
     const binding = await this.credentials();

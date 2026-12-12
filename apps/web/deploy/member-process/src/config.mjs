@@ -4,11 +4,13 @@ import { fail } from './errors.mjs';
 
 const DEFAULTS = Object.freeze({
   accountsRoot: '/var/lib/workdsh/members',
+  stateRoot: '/var/lib/workdsh/state',
   runtimeRoot: '/opt/workdsh/runtime',
   host: '0.0.0.0',
   port: 8080,
   profile: undefined,
   idleMs: 10 * 60_000,
+  heapMb: 2_048,
   readyTimeoutMs: 90_000,
   healthTimeoutMs: 2_000,
   restartBaseDelayMs: 1_000,
@@ -66,12 +68,14 @@ export function readServiceConfig(env = process.env) {
   return {
     accountsRoot,
     controlSocket,
+    stateRoot: absolutePath(env.MEMBER_PROCESS_STATE_ROOT ?? DEFAULTS.stateRoot, 'MEMBER_PROCESS_STATE_ROOT'),
     runtimeRoot: absolutePath(env.MEMBER_PROCESS_RUNTIME_ROOT ?? DEFAULTS.runtimeRoot, 'MEMBER_PROCESS_RUNTIME_ROOT'),
     host,
     port: positiveInteger(env.MEMBER_PROCESS_PORT, 'MEMBER_PROCESS_PORT', DEFAULTS.port),
     profile: env.MEMBER_PROCESS_PROFILE ?? DEFAULTS.profile,
     secret,
     idleMs: positiveInteger(env.MEMBER_PROCESS_IDLE_MS, 'MEMBER_PROCESS_IDLE_MS', DEFAULTS.idleMs),
+    heapMb: positiveInteger(env.MEMBER_PROCESS_HEAP_MB, 'MEMBER_PROCESS_HEAP_MB', DEFAULTS.heapMb),
     readyTimeoutMs: positiveInteger(env.MEMBER_PROCESS_READY_TIMEOUT_MS, 'MEMBER_PROCESS_READY_TIMEOUT_MS', DEFAULTS.readyTimeoutMs),
     healthTimeoutMs: positiveInteger(env.MEMBER_PROCESS_HEALTH_TIMEOUT_MS, 'MEMBER_PROCESS_HEALTH_TIMEOUT_MS', DEFAULTS.healthTimeoutMs),
     restartBaseDelayMs: positiveInteger(env.MEMBER_PROCESS_RESTART_BASE_MS, 'MEMBER_PROCESS_RESTART_BASE_MS', DEFAULTS.restartBaseDelayMs),

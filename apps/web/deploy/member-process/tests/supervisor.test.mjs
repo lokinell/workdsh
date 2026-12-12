@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { accountKey } from '../src/accounts.mjs';
+import { accountKey, createAccountLayout } from '../src/accounts.mjs';
 import { MemberProcessSupervisor } from '../src/supervisor.mjs';
 import { makeRuntime, removeTree } from './helpers/runtime.mjs';
 import { waitFor } from './helpers/wait.mjs';
 
-function setup(t, { revisions = ['r1'], broken = [], overrides = {} } = {}) {
-  const runtime = makeRuntime({ revisions, broken });
+function setup(t, { revisions = ['r1'], broken = [], overrides = {}, profile = false } = {}) {
+  const runtime = makeRuntime({ revisions, broken, profile });
   const accountsRoot = mkdtempSync(join(tmpdir(), 'member-accounts-'));
   const supervisor = new MemberProcessSupervisor({
     runtime: runtime.release(),
@@ -112,6 +112,25 @@ test('a crashed account process restarts with its persisted state', async t => {
   } finally {
     lease.release();
   }
+});
+
+test('each account links the shared profile read-only inside its own home', async t => {
+  const { supervisor, runtime, accountsRoot } = setup(t, { profile: true });
+  const lease = await supervisor.acquire('member-profile');
+  try {
+    const link = join(accountsRoot, accountKey('member-profile'), 'home/profiles/preview');
+    assert.ok(lstatSync(link).isSymbolicLink());
+    assert.equal(realpathSync(link), realpathSync(runtime.release().profileRoot));
+  } finally {
+    lease.release();
+  }
+});
+
+test('a real profile directory in the account home is refused instead of overwritten', async t => {
+  const { supervisor, accountsRoot } = setup(t, { profile: true });
+  const layout = createAccountLayout(accountsRoot, 'member-conflict');
+  mkdirSync(join(layout.home, 'profiles/preview'), { recursive: true });
+  await assert.rejects(supervisor.acquire('member-conflict'), error => error.code === 'account/profile');
 });
 
 test('a release that never becomes ready fails with a bounded error', async t => {

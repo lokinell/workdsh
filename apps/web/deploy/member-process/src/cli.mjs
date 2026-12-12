@@ -24,20 +24,22 @@ function failAndExit(error) {
   process.exitCode = 1;
 }
 
-function currentlyRunning(runtimeRoot, lock) {
-  const current = readCurrentRelease(runtimeRoot);
+function currentlyRunning(stateRoot, runtimeRoot, lock) {
+  const current = readCurrentRelease(stateRoot);
   if (!current?.revision) throw new MemberProcessError('runtime/state', 'No active release is recorded');
   return assertReadOnlyRuntime(resolveRelease(runtimeRoot, lock, current.revision));
 }
 
 async function serve(config) {
   const lock = readRuntimeLock(deploymentRoot);
-  const runtime = currentlyRunning(config.runtimeRoot, lock);
+  const runtime = currentlyRunning(config.stateRoot, config.runtimeRoot, lock);
   const tickets = new TicketAuthority(config.secret);
   const supervisor = new MemberProcessSupervisor({
     runtime,
     accountsRoot: config.accountsRoot,
     idleMs: config.idleMs,
+    heapMb: config.heapMb,
+    requireSharedProfile: true,
     readyTimeoutMs: config.readyTimeoutMs,
     healthTimeoutMs: config.healthTimeoutMs,
     restartBaseDelayMs: config.restartBaseDelayMs,
@@ -67,9 +69,9 @@ async function serve(config) {
         try {
           if (request.command === 'upgrade') {
             if (typeof request.revision !== 'string') return { error: 'control/revision' };
-            return await upgradeRuntime({ runtimeRoot: config.runtimeRoot, lock, supervisor, revision: request.revision });
+            return await upgradeRuntime({ runtimeRoot: config.runtimeRoot, stateRoot: config.stateRoot, lock, supervisor, revision: request.revision });
           }
-          return await rollbackRuntime({ runtimeRoot: config.runtimeRoot, lock, supervisor });
+          return await rollbackRuntime({ runtimeRoot: config.runtimeRoot, stateRoot: config.stateRoot, lock, supervisor });
         } finally {
           busy = false;
         }

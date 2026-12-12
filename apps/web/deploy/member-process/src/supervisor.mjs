@@ -1,5 +1,7 @@
 import { spawn as spawnChild } from 'node:child_process';
+import { chmodSync, lstatSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   accountEnvironment,
@@ -49,6 +51,7 @@ export class MemberProcessSupervisor {
   #portAllocator;
   #healthProbe;
   #healthTimeoutMs;
+  #heapMb;
   #idleMs;
   #readyTimeoutMs;
   #restartBaseDelayMs;
@@ -58,6 +61,7 @@ export class MemberProcessSupervisor {
   #nodeExecutable;
   #logger;
   #now;
+  #requireSharedProfile;
   #entries = new Map();
   #layouts = [];
   #closed = false;
@@ -70,6 +74,7 @@ export class MemberProcessSupervisor {
     portAllocator = allocateLoopbackPort,
     healthProbe = probeHealth,
     healthTimeoutMs = 2_000,
+    heapMb = 2_048,
     idleMs = 10 * 60_000,
     readyTimeoutMs = 90_000,
     restartBaseDelayMs = 1_000,
@@ -77,17 +82,22 @@ export class MemberProcessSupervisor {
     restartWindowMs = 60_000,
     maxRestartsInWindow = 5,
     nodeExecutable = process.execPath,
+    requireSharedProfile = false,
     logger = () => {},
     now = () => Date.now(),
   }) {
     if (!runtime?.launcher || !runtime?.profile || !runtime?.version) fail('supervisor/runtime', 'A resolved runtime release is required');
+    if (requireSharedProfile && !runtime.profileRoot) fail('runtime/profile', 'A shared read-only profile is required');
     this.#runtime = runtime;
+    this.#requireSharedProfile = requireSharedProfile;
     this.#accountsRoot = accountsRoot;
     this.#baseEnv = baseEnv;
     this.#spawn = spawn;
     this.#portAllocator = portAllocator;
     this.#healthProbe = healthProbe;
     this.#healthTimeoutMs = healthTimeoutMs;
+    this.#heapMb = Number(heapMb);
+    if (!Number.isSafeInteger(this.#heapMb) || this.#heapMb < 256) fail('supervisor/heap', 'heapMb must be an integer of at least 256');
     this.#idleMs = idleMs;
     this.#readyTimeoutMs = readyTimeoutMs;
     this.#restartBaseDelayMs = restartBaseDelayMs;
@@ -183,14 +193,44 @@ export class MemberProcessSupervisor {
     return entry.starting;
   }
 
+  /**
+   * The profile is read-only and shared; each account only receives a symlink
+   * inside its own home. An existing real directory or a foreign target is
+   * refused rather than overwritten.
+   */
+  #prepareProfile(entry) {
+    const { profile, profileRoot } = this.#runtime;
+    if (!profileRoot) return;
+    const profiles = join(entry.layout.home, 'profiles');
+    mkdirSync(profiles, { recursive: true, mode: 0o700 });
+    chmodSync(profiles, 0o700);
+    const link = join(profiles, profile);
+    let stats;
+    try {
+      stats = lstatSync(link);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    if (stats) {
+      if (!stats.isSymbolicLink() || realpathSync(link) !== realpathSync(profileRoot)) {
+        fail('account/profile', 'Account profile does not point at the shared read-only profile');
+      }
+      return;
+    }
+    symlinkSync(profileRoot, link, 'dir');
+    if (realpathSync(link) !== realpathSync(profileRoot)) fail('account/profile', 'Account profile does not resolve to the shared profile');
+  }
+
   async #start(entry) {
     if (entry.nextRestartAt > this.#now()) await delay(entry.nextRestartAt - this.#now());
     if (this.#closed) fail('supervisor/closed', 'Supervisor is closed');
     entry.state = 'starting';
     entry.error = undefined;
     entry.stderr = '';
+    this.#prepareProfile(entry);
     const port = await this.#portAllocator();
     const args = [
+      `--max-old-space-size=${this.#heapMb}`,
       this.#runtime.launcher,
       '--profile',
       this.#runtime.profile,
@@ -359,6 +399,7 @@ export class MemberProcessSupervisor {
   async setRuntime(runtime) {
     await this.drain();
     if (!runtime?.launcher || !runtime?.profile || !runtime?.version) fail('supervisor/runtime', 'A resolved runtime release is required');
+    if (this.#requireSharedProfile && !runtime.profileRoot) fail('runtime/profile', 'A shared read-only profile is required');
     this.#runtime = runtime;
   }
 

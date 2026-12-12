@@ -69,6 +69,25 @@ export default class EnterpriseDesktopIdentity extends Service implements Identi
         return Response.json(await this.authority.modelPolicy(request.signal), { headers: { 'cache-control': 'no-store' } });
       } catch { return Response.json({ error: '模型策略未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
     });
+    register('/api/member/assets', ['GET', 'POST'], async request => {
+      try {
+        await this.resolve(undefined, request.signal);
+        if (request.method === 'GET') return Response.json(await this.authority.teamAssets('GET', '/api/member/assets', undefined, request.signal), { headers: { 'cache-control': 'no-store' } });
+        const raw = await request.text(); if (raw.length > 8 * 1024 * 1024) return Response.json({ error: '文件过大。' }, { status: 413 });
+        return Response.json(await this.authority.teamAssets('POST', '/api/member/assets', JSON.parse(raw), request.signal), { headers: { 'cache-control': 'no-store' } });
+      } catch { return Response.json({ error: '团队资料未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
+    });
+    register('/api/member/assets/item', ['GET', 'POST'], async request => {
+      try {
+        await this.resolve(undefined, request.signal);
+        const id = request.method === 'POST'
+          ? String((JSON.parse(await request.text()) as { id?: unknown }).id ?? '')
+          : new URL(request.url).searchParams.get('id') ?? '';
+        if (!/^[0-9a-f-]{36}$/.test(id)) return Response.json({ error: '资料标识无效。' }, { status: 400 });
+        const value = await this.authority.teamAssets(request.method === 'POST' ? 'DELETE' : 'GET', `/api/member/assets/${id}`, undefined, request.signal);
+        return Response.json(value, { headers: { 'cache-control': 'no-store' } });
+      } catch { return Response.json({ error: '团队资料未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
+    });
   }
   async [Service.init](): Promise<void> {
     this.identity = await EnterpriseMemberIdentity.admit(signal => this.authority.verify(signal));
