@@ -1,0 +1,3 @@
+- insert:
+    - id: workdsh-tables
+      name: workdsh-plugin-tables
