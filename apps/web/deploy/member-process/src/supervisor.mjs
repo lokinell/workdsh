@@ -1,5 +1,5 @@
 import { spawn as spawnChild } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -62,6 +62,7 @@ export class MemberProcessSupervisor {
   #logger;
   #now;
   #requireSharedProfile;
+  #retiredProfileRoots = new Set();
   #entries = new Map();
   #layouts = [];
   #closed = false;
@@ -211,14 +212,20 @@ export class MemberProcessSupervisor {
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
+    const desired = realpathSync(profileRoot);
     if (stats) {
-      if (!stats.isSymbolicLink() || realpathSync(link) !== realpathSync(profileRoot)) {
-        fail('account/profile', 'Account profile does not point at the shared read-only profile');
-      }
-      return;
+      if (!stats.isSymbolicLink()) fail('account/profile', 'Account profile is not a link to the shared read-only profile');
+      const current = realpathSync(link);
+      if (current === desired) return;
+      if (!this.#retiredProfileRoots.has(current)) fail('account/profile', 'Account profile points outside the shared runtime');
+      const temporary = `${link}.${process.pid}.tmp`;
+      rmSync(temporary, { force: true });
+      symlinkSync(profileRoot, temporary, 'dir');
+      renameSync(temporary, link);
+    } else {
+      symlinkSync(profileRoot, link, 'dir');
     }
-    symlinkSync(profileRoot, link, 'dir');
-    if (realpathSync(link) !== realpathSync(profileRoot)) fail('account/profile', 'Account profile does not resolve to the shared profile');
+    if (realpathSync(link) !== desired) fail('account/profile', 'Account profile does not resolve to the shared profile');
   }
 
   async #start(entry) {
@@ -227,7 +234,12 @@ export class MemberProcessSupervisor {
     entry.state = 'starting';
     entry.error = undefined;
     entry.stderr = '';
-    this.#prepareProfile(entry);
+    try {
+      this.#prepareProfile(entry);
+    } catch (error) {
+      entry.state = 'stopped';
+      throw error;
+    }
     const port = await this.#portAllocator();
     const args = [
       `--max-old-space-size=${this.#heapMb}`,
@@ -400,6 +412,7 @@ export class MemberProcessSupervisor {
     await this.drain();
     if (!runtime?.launcher || !runtime?.profile || !runtime?.version) fail('supervisor/runtime', 'A resolved runtime release is required');
     if (this.#requireSharedProfile && !runtime.profileRoot) fail('runtime/profile', 'A shared read-only profile is required');
+    if (this.#runtime?.profileRoot) this.#retiredProfileRoots.add(realpathSync(this.#runtime.profileRoot));
     this.#runtime = runtime;
   }
 

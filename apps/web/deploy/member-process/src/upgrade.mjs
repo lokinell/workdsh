@@ -125,12 +125,17 @@ export async function upgradeRuntime({ runtimeRoot, stateRoot = runtimeRoot, loc
     }
     fail('upgrade/rollback', 'Upgrade failed while restarting member processes; previous release restored', { cause: error });
   }
-  writeCurrentRelease(stateRoot, {
-    revision: target.revision,
-    version: target.version,
-    previous: current.revision,
-    updatedAt: new Date().toISOString(),
-  });
+  try {
+    writeCurrentRelease(stateRoot, {
+      revision: target.revision,
+      version: target.version,
+      previous: current.revision,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    await supervisor.setRuntime(previous);
+    fail('upgrade/state', 'Cannot record the new release; previous release restored', { cause: error });
+  }
   return { revision: target.revision, version: target.version, previous: current.revision, restarted: running.length };
 }
 
@@ -144,11 +149,25 @@ export async function rollbackRuntime({ runtimeRoot, stateRoot = runtimeRoot, lo
   const running = supervisor.runningAccountIds();
   await supervisor.setRuntime(target);
   await moveAccounts(supervisor, running);
-  writeCurrentRelease(stateRoot, {
-    revision: target.revision,
-    version: target.version,
-    previous: current.revision,
-    updatedAt: new Date().toISOString(),
-  });
+  try {
+    writeCurrentRelease(stateRoot, {
+      revision: target.revision,
+      version: target.version,
+      previous: current.revision,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    const restore = resolveRelease(runtimeRoot, lock, current.revision);
+    await supervisor.setRuntime(restore);
+    for (const accountId of running) {
+      try {
+        const lease = await supervisor.acquire(accountId);
+        lease.release();
+      } catch {
+        /* reported through the next request */
+      }
+    }
+    fail('rollback/state', 'Cannot record the rollback; active release restored', { cause: error });
+  }
   return { revision: target.revision, version: target.version, previous: current.revision, restarted: running.length };
 }

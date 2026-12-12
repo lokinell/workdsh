@@ -137,6 +137,7 @@ export function assertReadOnlyRuntime(release) {
 /** Test/installation helper: remove every write bit from an assembled release tree. */
 export function markReleaseReadOnly(release) {
   for (const entry of readdirSync(release.root, { recursive: true, withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
     const path = join(entry.parentPath ?? entry.path, entry.name);
     if (entry.isDirectory()) chmodSync(path, 0o555);
     else chmodSync(path, statSync(path).mode & 0o111 ? 0o555 : 0o444);

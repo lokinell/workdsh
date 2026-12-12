@@ -28,7 +28,7 @@ function setup(t, options) {
 }
 
 test('upgrade moves running accounts to the new revision and rollback returns them', async t => {
-  const { runtime, supervisor } = setup(t, { revisions: ['r1', 'r2'] });
+  const { runtime, supervisor } = setup(t, { revisions: ['r1', 'r2'], profile: true });
   const lease = await supervisor.acquire('member-a');
   assert.equal(await (await fetch(`${lease.baseUrl}/revision`)).text(), 'r1');
   lease.release();

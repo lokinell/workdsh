@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -48,6 +49,8 @@ async function serve(config) {
     maxRestartsInWindow: config.maxRestartsInWindow,
     logger: log,
   });
+  mkdirSync(config.accountsRoot, { recursive: true, mode: 0o700 });
+  chmodSync(config.accountsRoot, 0o700);
   const gateway = createMemberGateway({ supervisor, tickets, logger: log });
   const address = await gateway.listen(config.port, config.host);
   const socketPath = config.controlSocket;
@@ -99,6 +102,7 @@ async function health(url) {
 }
 
 async function controlCommand(config, payload) {
+  if (!config.controlSocket) throw new MemberProcessError('control/disabled', 'The operator control socket is disabled');
   const reply = await sendControl(config.controlSocket, payload);
   log(reply);
 }

@@ -65,6 +65,8 @@ export function readServiceConfig(env = process.env) {
       fail('config/socket', 'The control socket must live inside the private accounts root');
     }
   }
+  const heapMb = positiveInteger(env.MEMBER_PROCESS_HEAP_MB, 'MEMBER_PROCESS_HEAP_MB', DEFAULTS.heapMb);
+  if (heapMb < 256) fail('config/number', 'MEMBER_PROCESS_HEAP_MB must be at least 256');
   return {
     accountsRoot,
     controlSocket,
@@ -75,7 +77,7 @@ export function readServiceConfig(env = process.env) {
     profile: env.MEMBER_PROCESS_PROFILE ?? DEFAULTS.profile,
     secret,
     idleMs: positiveInteger(env.MEMBER_PROCESS_IDLE_MS, 'MEMBER_PROCESS_IDLE_MS', DEFAULTS.idleMs),
-    heapMb: positiveInteger(env.MEMBER_PROCESS_HEAP_MB, 'MEMBER_PROCESS_HEAP_MB', DEFAULTS.heapMb),
+    heapMb,
     readyTimeoutMs: positiveInteger(env.MEMBER_PROCESS_READY_TIMEOUT_MS, 'MEMBER_PROCESS_READY_TIMEOUT_MS', DEFAULTS.readyTimeoutMs),
     healthTimeoutMs: positiveInteger(env.MEMBER_PROCESS_HEALTH_TIMEOUT_MS, 'MEMBER_PROCESS_HEALTH_TIMEOUT_MS', DEFAULTS.healthTimeoutMs),
     restartBaseDelayMs: positiveInteger(env.MEMBER_PROCESS_RESTART_BASE_MS, 'MEMBER_PROCESS_RESTART_BASE_MS', DEFAULTS.restartBaseDelayMs),
