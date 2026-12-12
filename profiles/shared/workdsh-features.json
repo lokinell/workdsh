@@ -40,6 +40,10 @@
     {
       "name": "workdsh-plugin-pages",
       "directory": "packages/plugins/pages"
+    },
+    {
+      "name": "workdsh-plugin-applications",
+      "directory": "packages/plugins/applications"
     }
   ],
   "note": "Shared WorkDSH Web feature source packages. This is not Desktop default bundling and does not preinstall skill/expert/MCP definitions or marketplaces."

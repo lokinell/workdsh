@@ -1,0 +1,3 @@
+- insert:
+    - id: workdsh-applications
+      name: workdsh-plugin-applications

@@ -1,0 +1,6 @@
+{
+  "dshVersion": "0.2.2-rc.5",
+  "profile": "preview",
+  "launcher": "node_modules/@deepseek-ai/dsh/lib/bin.js",
+  "node": ">=22.19.0"
+}
