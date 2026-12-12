@@ -88,6 +88,19 @@ export default class EnterpriseDesktopIdentity extends Service implements Identi
         return Response.json(value, { headers: { 'cache-control': 'no-store' } });
       } catch { return Response.json({ error: '团队资料未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
     });
+    register('/api/member/assets/revisions', ['GET'], async request => {
+      try {
+        await this.resolve(undefined, request.signal);
+        const params = new URL(request.url).searchParams;
+        const id = params.get('id') ?? '';
+        if (!/^[0-9a-f-]{36}$/.test(id)) return Response.json({ error: '资料标识无效。' }, { status: 400 });
+        const revision = params.get('revision');
+        if (revision !== null && !/^\d{1,18}$/.test(revision)) return Response.json({ error: '修订号无效。' }, { status: 400 });
+        const path = revision === null ? `/api/member/assets/${id}/revisions` : `/api/member/assets/${id}/revisions/${revision}`;
+        const value = await this.authority.teamAssets('GET', path, undefined, request.signal);
+        return Response.json(value, { headers: { 'cache-control': 'no-store' } });
+      } catch { return Response.json({ error: '团队资料未确认，请检查企业登录和网络。' }, { status: 502, headers: { 'cache-control': 'no-store' } }); }
+    });
   }
   async [Service.init](): Promise<void> {
     this.identity = await EnterpriseMemberIdentity.admit(signal => this.authority.verify(signal));

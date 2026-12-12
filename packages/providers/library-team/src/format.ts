@@ -30,3 +30,28 @@ export function fileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
 }
+
+export interface AssetRevision {
+  readonly revision: number
+  readonly mediaType: string
+  readonly size: number
+  readonly sha256: string
+  readonly createdBy: string
+  readonly createdAt: number
+}
+
+export function parseRevisions(value: unknown): AssetRevision[] {
+  if (!Array.isArray(value)) throw new Error('团队资料历史响应无效。')
+  return value.map(row => {
+    if (!row || typeof row !== 'object') throw new Error('团队资料历史响应无效。')
+    const revision = row as Record<string, unknown>
+    if (typeof revision.revision !== 'number' || !Number.isSafeInteger(revision.revision) || revision.revision < 1
+      || typeof revision.mediaType !== 'string' || typeof revision.size !== 'number' || revision.size < 0
+      || typeof revision.sha256 !== 'string' || typeof revision.createdBy !== 'string'
+      || typeof revision.createdAt !== 'number' || !Number.isSafeInteger(revision.createdAt)) {
+      throw new Error('团队资料历史响应无效。')
+    }
+    return Object.freeze({ revision: revision.revision, mediaType: revision.mediaType, size: revision.size,
+      sha256: revision.sha256, createdBy: revision.createdBy, createdAt: revision.createdAt })
+  })
+}

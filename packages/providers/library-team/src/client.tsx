@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type {} from '@deepseek-ai/dsh-client-ui-slots';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
-import { fileSize, parseAssets, type AssetSummary } from './format.js';
+import { fileSize, parseAssets, parseRevisions, type AssetRevision, type AssetSummary } from './format.js';
 
 const muted = { color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.7 };
 const card = { padding: 20, borderRadius: 14, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)' };
@@ -14,6 +14,7 @@ const button = { padding: '7px 12px', borderRadius: 8, border: '1px solid var(--
 
 function TeamAssets(_props: PropsRuntime<'settings.section'>) {
   const [assets, setAssets] = useState<AssetSummary[]>();
+  const [history, setHistory] = useState<Record<string, AssetRevision[]>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
@@ -63,6 +64,30 @@ function TeamAssets(_props: PropsRuntime<'settings.section'>) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : '删除失败。') }
     finally { setBusy(false) }
   };
+  const showHistory = async (asset: AssetSummary) => {
+    if (history[asset.id]) { const next = { ...history }; delete next[asset.id]; setHistory(next); return }
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`/api/member/assets/revisions?id=${encodeURIComponent(asset.id)}`, { credentials: 'same-origin', signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) throw new Error('读取历史失败。');
+      setHistory({ ...history, [asset.id]: parseRevisions(await response.json()) });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '读取历史失败。') }
+    finally { setBusy(false) }
+  };
+  const downloadRevision = async (asset: AssetSummary, revision: AssetRevision) => {
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`/api/member/assets/revisions?id=${encodeURIComponent(asset.id)}&revision=${revision.revision}`, { credentials: 'same-origin', signal: AbortSignal.timeout(30_000) });
+      if (!response.ok) throw new Error('下载历史版本失败。');
+      const value = await response.json() as { base64?: string };
+      if (!value.base64) throw new Error('下载内容无效。');
+      const bytes = Uint8Array.from(atob(value.base64), char => char.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: revision.mediaType }));
+      const link = document.createElement('a'); link.href = url; link.download = asset.name; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '下载历史版本失败。') }
+    finally { setBusy(false) }
+  };
   return <section style={{ maxWidth: 720, color: 'var(--dsw-alias-label-primary)', fontFamily: 'inherit' }} data-testid="team-assets">
     <h1 style={{ fontSize: 24, marginTop: 0 }}>团队资料</h1>
     <p style={muted}>组织共享的原始文件存放在公司后台；上传、下载与删除都经过成员会话验证。个人资料库不会被自动复制。</p>
@@ -80,8 +105,15 @@ function TeamAssets(_props: PropsRuntime<'settings.section'>) {
         <div style={{ flex: 1 }}>
           <strong>{asset.name}</strong>
           <p style={{ ...muted, margin: 0 }}>{fileSize(asset.size)} · {asset.mediaType} · 修订 {asset.revision} · {new Date(asset.updatedAt).toLocaleString()}</p>
+          {history[asset.id] && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {history[asset.id].map(revision => <li key={revision.revision} style={muted}>
+              修订 {revision.revision} · {fileSize(revision.size)} · {new Date(revision.createdAt).toLocaleString()}
+              {' '}<button type="button" style={{ ...button, padding: '2px 8px' }} disabled={busy} onClick={() => void downloadRevision(asset, revision)}>下载</button>
+            </li>)}
+          </ul>}
         </div>
         <button type="button" style={button} disabled={busy} onClick={() => void download(asset)}>下载</button>
+        <button type="button" style={button} disabled={busy} onClick={() => void showHistory(asset)}>{history[asset.id] ? '收起' : '历史'}</button>
         <button type="button" style={button} disabled={busy} onClick={() => void remove(asset)}>删除</button>
       </div>)}</div>}
   </section>;
