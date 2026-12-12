@@ -214,7 +214,7 @@
   {
     "path": "../../packages/plugins/automations",
     "title": "自动化",
-    "status": "planned",
+    "status": "in_progress",
     "directories": [
       "src/domain",
       "src/services",
@@ -227,7 +227,8 @@
     ],
     "requirements": [
       "R13"
-    ]
+    ],
+    "moduleVersion": "0.1"
   },
   {
     "path": "../../packages/plugins/identity",

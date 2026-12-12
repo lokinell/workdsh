@@ -1,20 +1,31 @@
 # 自动化
 
-状态：**规划中，尚未实现**。目录已建立，不代表功能完成。
+状态：**开发中**。持久调度核心与 Host 装载入口已实现；管理界面 / HTTP 路由尚未完成。
 
 - 实现阶段：P2
 - 主任务：P2-03，详见 [需求与范围](../../../apps/web/docs/REQUIREMENTS.md)
 - 职责：多个周期任务、时区、去重、取消、运行历史。
-- 边界：区别会话 Schedule；浏览器关闭不影响在线 Host，Host 停机不执行，重启按持久规则恢复。官方 Job 是进程内活跃运行表，Webhook 是无队列、重试、去重、完成状态和崩溃重放的 fire-and-forget runtime，二者都不替代本插件的 AutomationRule、Delivery、Occurrence 与 AutomationRun。
+- 边界：区别会话 Schedule；浏览器关闭不影响在线 Host，Host 停机不执行，重启按持久规则恢复。
+
+## 已实现（调度核心）
+
+- `AutomationScheduler`：规则、`nextRunAt`、运行历史持久化到一个受保护 JSON 文件；写入采用临时文件 + 原子替换。
+- **先持久化占用，再创建 Session**：每个 occurrence 以 `(ruleId, scheduledFor)` 去重。崩溃只会留下一条 `interrupted` 运行，不会重复执行。
+- 重启恢复：加载时把遗留的 `running` 标记为 `interrupted`；错过的周期直接跳到下一个未来周期，不补跑成风暴。
+- 取消：`cancelRun` 把进行中的记录标记为 `cancelled`，之后即使已接受的 prompt 返回也不改写；`setEnabled` 停用规则。
+- 时区：规则校验 IANA 时区，并在提交官方 prompt 时作为 `clientTimeZone` 传入。
+- 执行：调用官方 `sessionController.create` + `prompt`（`mode: 'queue'`），记录 sessionId 或错误。
+
+## 尚未完成
+
+- Host 装配：默认写入 `$DSH_HOME/workdsh/automations.json`，可用 `dataFile` 覆盖。
+- 管理界面 / HTTP 路由：规则的创建、停用、运行历史展示。
+- Webhook Delivery 与审批边界（ADR-0007/0012）。
 
 ## 开发前阅读
 
-[规则](../../../apps/web/AGENTS.md)、[验收要求](../../../apps/web/docs/ACCEPTANCE.md)、[契约](../../../apps/web/docs/CONTRACTS.md)、[团队设计](../../../apps/web/docs/CONTRACTS.md)。
+[规则](../../../apps/web/AGENTS.md)、[验收要求](../../../apps/web/docs/ACCEPTANCE.md)、[契约](../../../apps/web/docs/CONTRACTS.md)。
 
-所有业务操作遵守服务端主体和组织上下文；页面与 Agent 工具调用相同领域服务。可选功能接入通过公开契约与生命周期注入。
+## 验收证据
 
-## 验收与下一步
-
-完成对应 PLAN 任务及 [验收矩阵](../../../apps/web/docs/ACCEPTANCE.md) 场景，记录真实测试证据后才更新状态。先验证公开接口，再实现；目前仅保留骨架，不声明加载入口、假工具或成功响应。
-
-实现前必须阅读 [ADR-0007](../../../apps/web/docs/CONTRACTS.md) 与 [ADR-0012](../../../apps/web/docs/CONTRACTS.md)，完成相应 B/Q 边界用例；不可只用提示词或 UI 达成权限保障。Webhook 交付先持久化并以 source/delivery/rule 建立幂等键，再协调官方 Session 创建；HTTP 202 只表示接收，不表示自动化成功。
+- `tests/scheduler.test.mjs`：到期只执行一次、跳过错过周期、重启后遗留运行标为 `interrupted` 且同一 occurrence 不重复、停用不执行、失败记录错误、取消保持终态、非法间隔/时区/prompt 被拒绝。
