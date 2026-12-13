@@ -9,7 +9,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import { tablesManagementPath } from './management-path.js';
 
 type Field = { id: string, name: string, type: 'text' | 'number' | 'boolean' | 'date' }
-type Table = { id: string, name: string, revision: number, fields: Field[] }
+type Table = { id: string, name: string, revision: number, fields: Field[], source?: { filename: string, sha256: string, bytes: number } }
 type Row = { id: string, tableId: string, revision: number, values: Record<string, string | number | boolean | null> }
 
 const muted = { color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.7 };
@@ -71,6 +71,31 @@ function Tables(_props: PropsRuntime<'settings.section'>) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : '新增失败。') }
     finally { setBusy(false) }
   };
+  const importCsv = async (file: File) => {
+    if (file.size > 5 * 1024 * 1024) { setError('CSV 不能超过 5 MiB。'); return }
+    setBusy(true); setError('');
+    try {
+      const table = await call('import', { name: file.name.replace(/\.csv$/i, ''), filename: file.name, content: await file.text() }) as Table;
+      await load(table);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '导入失败。') }
+    finally { setBusy(false) }
+  };
+  const renameField = async (field: Field) => {
+    if (!selected) return;
+    const name = window.prompt('新的字段名', field.name);
+    if (!name || name.trim() === field.name) return;
+    setBusy(true); setError('');
+    try { await call('rename-field', { tableId: selected.id, fieldId: field.id, name, expectedRevision: selected.revision }); await load(selected) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '字段改名失败。') }
+    finally { setBusy(false) }
+  };
+  const deleteField = async (field: Field) => {
+    if (!selected || !window.confirm(`删除字段「${field.name}」及该列数据？`)) return;
+    setBusy(true); setError('');
+    try { await call('delete-field', { tableId: selected.id, fieldId: field.id, expectedRevision: selected.revision }); await load(selected) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '字段删除失败。') }
+    finally { setBusy(false) }
+  };
   return <section style={{ maxWidth: 900, color: 'var(--dsw-alias-label-primary)', fontFamily: 'inherit' }} data-testid="tables">
     <h1 style={{ fontSize: 24, marginTop: 0 }}>在线表格</h1>
     <p style={muted}>带类型的业务表与并发修订控制。CSV/Office 文件是独立文档，不会自动变成这里的业务表。</p>
@@ -81,15 +106,27 @@ function Tables(_props: PropsRuntime<'settings.section'>) {
       <label style={{ display: 'block', marginTop: 10 }}>字段（名称:类型，逗号分隔）<input value={draft.fields} onChange={event => setDraft({ ...draft, fields: event.target.value })} style={input} /></label>
       <button type="button" style={{ ...button, marginTop: 12 }} disabled={busy || !draft.name.trim()} onClick={() => void create()}>创建</button>
     </div>
+    <div style={{ ...card, marginBottom: 16 }}>
+      <h2 style={{ fontSize: 17, marginTop: 0 }}>从 CSV 导入新表</h2>
+      <p style={muted}>一次性导入，生成新表并记录来源文件摘要；不会与原文件双向同步。</p>
+      <input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
+        const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) void importCsv(file);
+      }} />
+    </div>
     {(tables?.length ?? 0) === 0 ? <p role="status">{tables ? '还没有表格。' : '正在读取表格…'}</p>
       : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {tables?.map(table => <button key={table.id} type="button" style={{ ...button, fontWeight: table.id === selected?.id ? 600 : 400 }} onClick={() => void load(table)}>{table.name}</button>)}
       </div>}
     {selected && <div style={card}>
       <h2 style={{ fontSize: 17, marginTop: 0 }}>{selected.name} <span style={muted}>修订 {selected.revision}</span></h2>
+      {selected.source && <p style={muted}>来源 {selected.source.filename} · {selected.source.bytes} bytes · SHA-256 {selected.source.sha256.slice(0, 16)}…</p>}
       <div style={{ overflowX: 'auto' }}>
         <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-          <thead><tr>{selected.fields.map(field => <th key={field.id} style={{ textAlign: 'left', padding: 8, borderBottom: '1px solid var(--dsw-alias-border-l2)' }}>{field.name}<span style={muted}> · {field.type}</span></th>)}</tr></thead>
+          <thead><tr>{selected.fields.map(field => <th key={field.id} style={{ textAlign: 'left', padding: 8, borderBottom: '1px solid var(--dsw-alias-border-l2)' }}>
+            {field.name}<span style={muted}> · {field.type}</span>
+            <button type="button" style={{ ...button, padding: '1px 6px', marginLeft: 6 }} disabled={busy} onClick={() => void renameField(field)}>改名</button>
+            <button type="button" style={{ ...button, padding: '1px 6px', marginLeft: 4 }} disabled={busy} onClick={() => void deleteField(field)}>删除</button>
+          </th>)}</tr></thead>
           <tbody>{rows.map(row => <tr key={row.id}>{selected.fields.map(field => <td key={field.id} style={{ padding: 8, borderBottom: '1px solid var(--dsw-alias-border-l2)' }}>{render(row.values[field.id])}</td>)}</tr>)}</tbody>
         </table>
       </div>

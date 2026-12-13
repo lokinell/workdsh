@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import { applicationsManagementPath } from './management-path.js';
+import { unresolvedReferences } from './reference-hints.js';
 
 type Application = {
   id: string, name: string, description: string, presetId: string | null,
@@ -25,6 +26,7 @@ function Applications(_props: PropsRuntime<'settings.section'>) {
   const [draft, setDraft] = useState(empty);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [available, setAvailable] = useState<{ skills?: Set<string>, connectors?: Set<string> }>({});
   const call = useCallback(async (endpoint: string, payload: Record<string, unknown> = {}) => {
     const response = await fetch(applicationsManagementPath, {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
@@ -48,6 +50,20 @@ function Applications(_props: PropsRuntime<'settings.section'>) {
       skillIds: application.skillIds.join(', '), connectorIds: application.connectorIds.join(', '), prompt: application.prompt });
   };
   useEffect(() => { void load() }, []);
+  useEffect(() => { void (async () => {
+    const inventory = async (path: string, field: 'name' | 'id') => {
+      try {
+        const response = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ endpoint: 'list', payload: {} }), signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) return undefined;
+        const result = await response.json() as { value?: unknown };
+        if (!Array.isArray(result.value)) return undefined;
+        return new Set(result.value.map(row => (row as Record<string, unknown>)?.[field]).filter((value): value is string => typeof value === 'string'));
+      } catch { return undefined }
+    };
+    const [skills, connectors] = await Promise.all([inventory('/api/workdsh-skills', 'name'), inventory('/api/workdsh-connectors', 'id')]);
+    setAvailable({ skills, connectors });
+  })() }, []);
   const payload = () => ({
     name: draft.name, description: draft.description, presetId: draft.presetId || null,
     skillIds: parseIds(draft.skillIds), connectorIds: parseIds(draft.connectorIds), prompt: draft.prompt,
@@ -76,7 +92,9 @@ function Applications(_props: PropsRuntime<'settings.section'>) {
       <label style={{ display: 'block', marginTop: 10 }}>说明<input value={draft.description} maxLength={2000} onChange={event => setDraft({ ...draft, description: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>专家预设 ID<input value={draft.presetId} onChange={event => setDraft({ ...draft, presetId: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>技能 ID（逗号分隔）<input value={draft.skillIds} onChange={event => setDraft({ ...draft, skillIds: event.target.value })} style={input} /></label>
+      {available.skills && unresolvedReferences(parseIds(draft.skillIds), available.skills).length > 0 && <p style={{ ...muted, color: '#985d08' }}>未安装或不存在的技能：{unresolvedReferences(parseIds(draft.skillIds), available.skills).join(', ')}</p>}
       <label style={{ display: 'block', marginTop: 10 }}>连接器 ID（逗号分隔）<input value={draft.connectorIds} onChange={event => setDraft({ ...draft, connectorIds: event.target.value })} style={input} /></label>
+      {available.connectors && unresolvedReferences(parseIds(draft.connectorIds), available.connectors).length > 0 && <p style={{ ...muted, color: '#985d08' }}>未安装或不存在的连接器：{unresolvedReferences(parseIds(draft.connectorIds), available.connectors).join(', ')}</p>}
       <label style={{ display: 'block', marginTop: 10 }}>默认提示<textarea value={draft.prompt} rows={4} maxLength={20000} onChange={event => setDraft({ ...draft, prompt: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>启动工作目录（绝对路径）<input value={draft.cwd} onChange={event => setDraft({ ...draft, cwd: event.target.value })} style={input} /></label>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

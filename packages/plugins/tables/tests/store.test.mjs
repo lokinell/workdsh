@@ -7,6 +7,8 @@ import { TableStore } from '../dist/store.js';
 
 const actor = { organizationId: 'org-a', principalId: 'member-a' };
 const other = { organizationId: 'org-a', principalId: 'member-b' };
+const nl = String.fromCharCode(10);
+const crlf = String.fromCharCode(13, 10);
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'tables-'));
@@ -46,7 +48,7 @@ test('row updates and deletes require the current revision', async () => {
   } finally { await f.close(); }
 });
 
-test('schema is typed and only new fields can be appended under revision control', async () => {
+test('schema is typed and new fields append under revision control', async () => {
   const f = await fixture();
   const store = await TableStore.open(f.file);
   try {
@@ -71,5 +73,52 @@ test('invalid names, field types and empty schemas are refused', async () => {
     await assert.rejects(store.createTable(actor, { name: 'x', fields: [] }), /invalid-fields/);
     await assert.rejects(store.createTable(actor, { name: 'x', fields: [{ name: 'a', type: 'json' }] }), /invalid-field-type/);
     await assert.rejects(store.createTable(actor, { name: 'x', fields: [{ name: 'a', type: 'text' }, { name: 'a', type: 'text' }] }), /duplicate-field/);
+  } finally { await f.close(); }
+});
+
+test('CSV import creates a new table, keeps provenance, and parses quoted cells', async () => {
+  const f = await fixture();
+  const store = await TableStore.open(f.file);
+  try {
+    const source = ['标题,备注,金额', '"合同, A","他说""好""",', '第二行,42,', ''].join(crlf);
+    const table = await store.importCsv(actor, { name: '导入台账', filename: 'ledger.csv', content: source });
+    assert.equal(table.fields.map(field => field.name).join(','), '标题,备注,金额');
+    assert.equal(table.fields.every(field => field.type === 'text'), true);
+    assert.equal(table.source.filename, 'ledger.csv');
+    assert.equal(table.source.bytes, Buffer.byteLength(source));
+    assert.match(table.source.sha256, /^[0-9a-f]{64}$/);
+    const rows = store.rows(actor, table.id);
+    assert.equal(rows.length, 2);
+    assert.deepEqual(Object.values(rows[0].values), ['合同, A', '他说"好"', null]);
+    assert.deepEqual(Object.values(rows[1].values), ['第二行', '42', null]);
+    assert.notEqual(table.id, (await store.importCsv(actor, { name: '导入台账', filename: 'ledger.csv', content: source })).id);
+    await assert.rejects(store.importCsv(actor, { name: 'x', filename: 'x.csv', content: '' }), /invalid-import/);
+    await assert.rejects(store.importCsv(actor, { name: 'x', filename: 'x.csv', content: 'a,"b' }), /invalid-import/);
+    await assert.rejects(store.importCsv(actor, { name: 'x', filename: 'x.csv', content: ['a,a', '1,2'].join(nl) }), /duplicate-field/);
+  } finally { await f.close(); }
+});
+
+test('field rename and delete keep unaffected columns, and stale revisions write nothing', async () => {
+  const f = await fixture();
+  const store = await TableStore.open(f.file);
+  try {
+    const table = await store.createTable(actor, { name: '台账', fields });
+    const [title, amount, done] = table.fields;
+    const row = await store.addRow(actor, table.id, { [title.id]: 'A 公司', [amount.id]: 1200, [done.id]: true });
+    const renamed = await store.renameField(actor, table.id, amount.id, '预算', 1);
+    assert.equal(renamed.fields.find(field => field.id === amount.id).name, '预算');
+    assert.equal(store.rows(actor, table.id)[0].values[amount.id], 1200);
+    await assert.rejects(store.renameField(actor, table.id, amount.id, '标题', 2), /duplicate-field/);
+    await assert.rejects(store.deleteField(actor, table.id, amount.id, 1), /revision-conflict/);
+    assert.equal(store.list(actor)[0].fields.length, 3);
+    assert.equal(store.rows(actor, table.id)[0].values[amount.id], 1200);
+
+    const deleted = await store.deleteField(actor, table.id, amount.id, 2);
+    assert.deepEqual(deleted.fields.map(field => field.name), ['标题', '完成']);
+    const remaining = store.rows(actor, table.id)[0];
+    assert.deepEqual(remaining.values, { [title.id]: 'A 公司', [done.id]: true });
+    assert.equal(remaining.revision, row.revision + 1);
+    const reopened = await TableStore.open(f.file);
+    assert.equal(reopened.list(actor)[0].fields.length, 2);
   } finally { await f.close(); }
 });

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -6,7 +6,8 @@ export type FieldType = 'text' | 'number' | 'boolean' | 'date';
 export type CellValue = string | number | boolean | null;
 
 export interface Field { readonly id: string, readonly name: string, readonly type: FieldType }
-export interface Table { readonly id: string, readonly name: string, readonly ownerOrganizationId: string, readonly ownerPrincipalId: string, readonly revision: number, readonly fields: readonly Field[], readonly createdAt: number }
+export interface ImportSource { readonly filename: string, readonly sha256: string, readonly bytes: number }
+export interface Table { readonly id: string, readonly name: string, readonly ownerOrganizationId: string, readonly ownerPrincipalId: string, readonly revision: number, readonly fields: readonly Field[], readonly source?: ImportSource, readonly createdAt: number }
 export interface Row { readonly id: string, readonly tableId: string, readonly values: Readonly<Record<string, CellValue>>, readonly revision: number, readonly updatedAt: number }
 export interface Actor { readonly organizationId: string, readonly principalId: string }
 export interface Owner { readonly organizationId: string, readonly principalId: string }
@@ -14,6 +15,8 @@ export interface Owner { readonly organizationId: string, readonly principalId: 
 interface Stored { schemaVersion: 1, tables: Table[], rows: Row[] }
 const MAX_FIELDS = 50;
 const MAX_TEXT = 10_000;
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 10_000;
 
 /** One-process table store: typed fields, per-row revisions, atomic file replacement. */
 export class TableStore {
@@ -44,6 +47,30 @@ export class TableStore {
     return { ...table };
   }
 
+  /** One-shot import: the CSV becomes a new table and the digest is kept as provenance. */
+  async importCsv(actor: Actor, input: { name: string, filename: string, content: string }): Promise<Table> {
+    const name = text(input?.name, 120, 'tables/invalid-name');
+    const filename = text(input?.filename, 200, 'tables/invalid-name');
+    const raw = input?.content;
+    if (typeof raw !== 'string' || raw.length === 0 || Buffer.byteLength(raw) > MAX_IMPORT_BYTES) throw new Error('tables/invalid-import');
+    const records = parseCsv(raw);
+    const header = records[0].map(cell => text(cell, 60, 'tables/invalid-field'));
+    if (new Set(header).size !== header.length) throw new Error('tables/duplicate-field');
+    if (records.length - 1 > MAX_IMPORT_ROWS) throw new Error('tables/too-many-rows');
+    const now = Date.now();
+    const table: Table = { id: randomUUID(), name, ownerOrganizationId: actor.organizationId, ownerPrincipalId: actor.principalId,
+      revision: 1, fields: header.map(field => ({ id: randomUUID(), name: field, type: 'text' })),
+      source: { filename, sha256: createHash('sha256').update(raw).digest('hex'), bytes: Buffer.byteLength(raw) }, createdAt: now };
+    const rows: Row[] = records.slice(1).filter(record => record.some(value => value.trim() !== '')).map(record => ({
+      id: randomUUID(), tableId: table.id,
+      values: Object.fromEntries(table.fields.map((field, index) => [field.id, record[index]?.trim() ? record[index].trim() : null])),
+      revision: 1, updatedAt: now,
+    }));
+    this.state = { ...this.state, tables: [...this.state.tables, table], rows: [...this.state.rows, ...rows] };
+    await this.persist();
+    return { ...table };
+  }
+
   async addField(actor: Actor, tableId: string, input: { name: string, type: FieldType }, expectedRevision: number): Promise<Table> {
     const table = this.require(actor, tableId);
     if (table.revision !== expectedRevision) throw new Error('tables/revision-conflict');
@@ -52,6 +79,32 @@ export class TableStore {
     if (table.fields.some(row => row.name === field.name)) throw new Error('tables/duplicate-field');
     const next: Table = { ...table, fields: [...table.fields, field], revision: table.revision + 1 };
     this.state = { ...this.state, tables: this.state.tables.map(row => row.id === table.id ? next : row) };
+    await this.persist();
+    return { ...next };
+  }
+
+  /** Values are keyed by stable field ids, so a rename never rewrites rows. */
+  async renameField(actor: Actor, tableId: string, fieldId: string, name: string, expectedRevision: number): Promise<Table> {
+    const table = this.require(actor, tableId);
+    if (table.revision !== expectedRevision) throw new Error('tables/revision-conflict');
+    if (!table.fields.some(field => field.id === fieldId)) throw new Error('tables/not-found');
+    const nextName = text(name, 60, 'tables/invalid-field');
+    if (table.fields.some(field => field.id !== fieldId && field.name === nextName)) throw new Error('tables/duplicate-field');
+    const next: Table = { ...table, fields: table.fields.map(field => field.id === fieldId ? { ...field, name: nextName } : field), revision: table.revision + 1 };
+    this.state = { ...this.state, tables: this.state.tables.map(row => row.id === table.id ? next : row) };
+    await this.persist();
+    return { ...next };
+  }
+
+  /** Removes a field and its cell values atomically; a stale revision writes nothing. */
+  async deleteField(actor: Actor, tableId: string, fieldId: string, expectedRevision: number): Promise<Table> {
+    const table = this.require(actor, tableId);
+    if (table.revision !== expectedRevision) throw new Error('tables/revision-conflict');
+    if (!table.fields.some(field => field.id === fieldId)) throw new Error('tables/not-found');
+    const now = Date.now();
+    const next: Table = { ...table, fields: table.fields.filter(field => field.id !== fieldId), revision: table.revision + 1 };
+    this.state = { ...this.state, tables: this.state.tables.map(row => row.id === table.id ? next : row),
+      rows: this.state.rows.map(row => row.tableId === table.id ? { ...row, values: without(row.values, fieldId), revision: row.revision + 1, updatedAt: now } : row) };
     await this.persist();
     return { ...next };
   }
@@ -109,6 +162,36 @@ export class TableStore {
 
 function owned(table: Table, actor: Actor): boolean {
   return table.ownerOrganizationId === actor.organizationId && table.ownerPrincipalId === actor.principalId;
+}
+
+function without(values: Readonly<Record<string, CellValue>>, fieldId: string): Record<string, CellValue> {
+  return Object.fromEntries(Object.entries(values).filter(([key]) => key !== fieldId));
+}
+
+/** Minimal RFC 4180 reader: quoted commas, escaped quotes and embedded newlines. */
+function parseCsv(input: string): string[][] {
+  const source = input.replace(/^\uFEFF/, '');
+  const records: string[][] = [];
+  let record: string[] = [];
+  let value = '';
+  let quoted = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (quoted) {
+      if (char !== '"') value += char;
+      else if (source[index + 1] === '"') { value += '"'; index++; }
+      else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { record.push(value); value = ''; }
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[index + 1] === '\n') index++;
+      record.push(value); records.push(record); record = []; value = '';
+    } else value += char;
+  }
+  if (quoted) throw new Error('tables/invalid-import');
+  if (value !== '' || record.length > 0) { record.push(value); records.push(record); }
+  if (records.length === 0 || records[0].every(cell => cell.trim() === '')) throw new Error('tables/invalid-import');
+  return records;
 }
 
 function validateFields(fields: ReadonlyArray<{ name: string, type: FieldType }> | undefined): readonly Field[] {

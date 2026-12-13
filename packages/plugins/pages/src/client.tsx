@@ -8,8 +8,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import { pagesManagementPath } from './management-path.js';
 
-type Page = { id: string, name: string, content: string, tableIds: string[], revision: number, publishedRevision: number | null }
+type Page = { id: string, name: string, content: string, tableIds: string[], revision: number, publishedRevision: number | null, reviewRequired: boolean, reviewStatus: 'draft' | 'pending' | 'approved' | 'rejected', approvedRevision: number | null }
 type Revision = { id: string, revision: number, content: string, publishedAt: number, snapshots: Array<{ tableId: string, name: string, rows: Array<Record<string, string | number | boolean | null>> }> }
+type Review = { id: string, revision: number, decision: 'approved' | 'rejected', comment: string, createdAt: number }
 
 const muted = { color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.7 };
 const card = { padding: 20, borderRadius: 14, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)' };
@@ -19,8 +20,9 @@ const input = { width: '100%', padding: 8, marginTop: 4 };
 function Pages(_props: PropsRuntime<'settings.section'>) {
   const [pages, setPages] = useState<Page[]>();
   const [selected, setSelected] = useState<Page>();
-  const [draft, setDraft] = useState({ name: '', content: '', tableIds: '' });
+  const [draft, setDraft] = useState({ name: '', content: '', tableIds: '', reviewRequired: false });
   const [revisions, setRevisions] = useState<Revision[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const call = useCallback(async (endpoint: string, payload: Record<string, unknown> = {}) => {
@@ -34,8 +36,9 @@ function Pages(_props: PropsRuntime<'settings.section'>) {
   }, []);
   const open = useCallback(async (page: Page) => {
     setSelected(page);
-    setDraft({ name: page.name, content: page.content, tableIds: page.tableIds.join(', ') });
+    setDraft({ name: page.name, content: page.content, tableIds: page.tableIds.join(', '), reviewRequired: page.reviewRequired });
     setRevisions(await call('revisions', { pageId: page.id }) as Revision[]);
+    setReviews(await call('reviews', { pageId: page.id }) as Review[]);
   }, [call]);
   const load = useCallback(async () => {
     try {
@@ -54,11 +57,11 @@ function Pages(_props: PropsRuntime<'settings.section'>) {
   };
   const create = async () => {
     if (await act('create', { name: draft.name, content: draft.content, tableIds: parseIds(draft.tableIds) })) {
-      setDraft({ name: '', content: '', tableIds: '' });
+      setDraft({ name: '', content: '', tableIds: '', reviewRequired: false });
     }
   };
   const save = async () => {
-    if (selected) await act('update', { pageId: selected.id, name: draft.name, content: draft.content, tableIds: parseIds(draft.tableIds), expectedRevision: selected.revision });
+    if (selected) await act('update', { pageId: selected.id, name: draft.name, content: draft.content, tableIds: parseIds(draft.tableIds), reviewRequired: draft.reviewRequired, expectedRevision: selected.revision });
   };
   return <section style={{ maxWidth: 900, color: 'var(--dsw-alias-label-primary)', fontFamily: 'inherit' }} data-testid="pages">
     <h1 style={{ fontSize: 24, marginTop: 0 }}>业务页面</h1>
@@ -73,12 +76,21 @@ function Pages(_props: PropsRuntime<'settings.section'>) {
       <label>名称<input value={draft.name} maxLength={120} onChange={event => setDraft({ ...draft, name: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>绑定表格 ID（逗号分隔，可选）<input value={draft.tableIds} onChange={event => setDraft({ ...draft, tableIds: event.target.value })} style={input} /></label>
       <label style={{ display: 'block', marginTop: 10 }}>内容<textarea value={draft.content} rows={8} maxLength={200000} onChange={event => setDraft({ ...draft, content: event.target.value })} style={input} /></label>
+      <label style={{ display: 'block', marginTop: 10 }}><input type="checkbox" checked={draft.reviewRequired} onChange={event => setDraft({ ...draft, reviewRequired: event.target.checked })} /> 发布前需要另一位成员审阅通过</label>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button type="button" style={button} disabled={busy || !draft.name.trim()} onClick={() => void (selected ? save() : create())}>{selected ? '保存' : '创建'}</button>
+        {selected && <button type="button" style={button} disabled={busy} onClick={() => void act('request-review', { pageId: selected.id, expectedRevision: selected.revision })}>提交审阅</button>}
+        {selected && selected.reviewStatus === 'pending' && <>
+          <button type="button" style={button} disabled={busy} onClick={() => { const comment = window.prompt('审阅意见（可留空）') ?? ''; void act('review', { pageId: selected.id, decision: 'approved', comment, expectedRevision: selected.revision }) }}>同意</button>
+          <button type="button" style={button} disabled={busy} onClick={() => { const comment = window.prompt('拒绝原因') ?? ''; void act('review', { pageId: selected.id, decision: 'rejected', comment, expectedRevision: selected.revision }) }}>拒绝</button>
+        </>}
         {selected && <button type="button" style={button} disabled={busy} onClick={() => void act('publish', { pageId: selected.id, expectedRevision: selected.revision })}>发布</button>}
         {selected && selected.publishedRevision !== null && <button type="button" style={button} disabled={busy} onClick={() => void act('revoke', { pageId: selected.id, expectedRevision: selected.revision })}>撤销发布</button>}
       </div>
-      {selected && <p style={muted}>修订 {selected.revision} · {selected.publishedRevision === null ? '未发布' : `已发布修订 ${selected.publishedRevision}`}</p>}
+      {selected && <p style={muted}>修订 {selected.revision} · {selected.publishedRevision === null ? '未发布' : `已发布修订 ${selected.publishedRevision}`} · 审阅 {reviewLabel(selected.reviewStatus)}{selected.reviewRequired ? '（发布必须审阅）' : ''}</p>}
+      {selected && reviews.length > 0 && <div style={{ marginTop: 8 }}>
+        {reviews.map(review => <p key={review.id} style={muted}>修订 {review.revision} · {review.decision === 'approved' ? '同意' : '拒绝'} · {new Date(review.createdAt).toLocaleString()}{review.comment ? ` · ${review.comment}` : ''}</p>)}
+      </div>}
     </div>
     {selected && revisions.length > 0 && <div style={card}>
       <h2 style={{ fontSize: 17, marginTop: 0 }}>发布历史</h2>
@@ -98,6 +110,10 @@ function Pages(_props: PropsRuntime<'settings.section'>) {
 
 function parseIds(value: string): string[] {
   return [...new Set(value.split(',').map(part => part.trim()).filter(Boolean))];
+}
+
+function reviewLabel(status: Page['reviewStatus']): string {
+  return status === 'pending' ? '待审阅' : status === 'approved' ? '已通过' : status === 'rejected' ? '已拒绝' : '草稿';
 }
 
 export const name = 'workdsh-plugin-pages-client';
